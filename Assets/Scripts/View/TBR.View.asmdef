@@ -1,0 +1,17 @@
+{
+    "name": "TBR.View",
+    "rootNamespace": "TBR.View",
+    "references": [
+        "TBR.Logic",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
