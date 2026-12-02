@@ -3,6 +3,7 @@ using TBR.Logic.Battle;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
 using TBR.View.Battle;
+using TBR.View.Data;
 using TBR.View.Grid;
 using TBR.View.Units;
 using UnityEngine;
@@ -10,19 +11,17 @@ using UnityEngine;
 namespace TBR.View
 {
     /// <summary>
-    /// 전투 씬 진입점. Logic 객체(격자, 전투 상태, 턴)를 만들고 View에 연결한다.
-    /// 지금은 테스트용 맵과 유닛을 인스펙터에서 받는다. 이후 단계에서 데이터 에셋으로 바뀐다.
+    /// 전투 씬 진입점. 기획 데이터(ScriptableObject)를 Logic 데이터로 바꿔서 전투를 만들고 View에 연결한다.
+    /// 맵은 아직 인스펙터 문자열이며, 이후 단계에서 맵 데이터 에셋으로 바뀐다.
     /// </summary>
     public class BattleBootstrap : MonoBehaviour
     {
         [Serializable]
         private struct UnitSpawn
         {
-            public string name;
+            public UnitDefinition definition;
             public Team team;
             public Vector2Int position;
-            public int maxHp;
-            public int moveRange;
         }
 
         [SerializeField] private GridView gridView;
@@ -42,25 +41,24 @@ namespace TBR.View
             "........"
         };
 
-        [SerializeField] private UnitSpawn[] spawns =
-        {
-            new UnitSpawn { name = "Knight", team = Team.Player, position = new Vector2Int(1, 0), maxHp = 3, moveRange = 3 },
-            new UnitSpawn { name = "Archer", team = Team.Player, position = new Vector2Int(3, 0), maxHp = 2, moveRange = 3 },
-            new UnitSpawn { name = "Mage",   team = Team.Player, position = new Vector2Int(5, 0), maxHp = 2, moveRange = 4 },
-            new UnitSpawn { name = "Slime",  team = Team.Enemy,  position = new Vector2Int(4, 6), maxHp = 2, moveRange = 2 },
-            new UnitSpawn { name = "Bat",    team = Team.Enemy,  position = new Vector2Int(6, 7), maxHp = 1, moveRange = 4 },
-        };
+        [SerializeField] private UnitSpawn[] spawns = Array.Empty<UnitSpawn>();
 
         private void Start()
         {
             BattleState state;
             try
             {
-                var grid = BattleGrid.FromRows(mapRows);
-                state = new BattleState(grid);
-                foreach (UnitSpawn spawn in spawns)
-                    state.SpawnUnit(spawn.name, spawn.team, spawn.maxHp, spawn.moveRange,
+                state = new BattleState(BattleGrid.FromRows(mapRows));
+
+                for (int i = 0; i < spawns.Length; i++)
+                {
+                    UnitSpawn spawn = spawns[i];
+                    if (spawn.definition == null)
+                        throw new InvalidOperationException($"Spawns {i}번 항목에 Definition이 비어 있습니다.");
+
+                    state.SpawnUnit(spawn.definition.ToData(), spawn.team,
                         new GridPos(spawn.position.x, spawn.position.y));
+                }
             }
             catch (Exception e)
             {

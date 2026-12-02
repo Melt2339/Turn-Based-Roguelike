@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Collections.Generic;
 using TBR.Logic.Battle;
+using TBR.Logic.Combat;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
 using TBR.View.Grid;
@@ -7,7 +9,10 @@ using UnityEngine;
 
 namespace TBR.View.Units
 {
-    /// <summary>BattleState의 유닛 이벤트를 구독해서 UnitView를 생성하고 움직인다.</summary>
+    /// <summary>
+    /// BattleState 이벤트를 구독해서 UnitView를 생성하고, 이동·전투 연출을 하나의 대기열에서 순서대로 재생한다.
+    /// Logic은 결과를 즉시 반영하므로, 연출 중에는 Logic 상태가 아니라 이벤트에 담긴 값을 써야 한다.
+    /// </summary>
     public class UnitsView : MonoBehaviour
     {
         [SerializeField] private UnitView unitPrefab;
@@ -16,11 +21,12 @@ namespace TBR.View.Units
         [SerializeField] private float groundOffset = 0.6f;
 
         private readonly Dictionary<int, UnitView> views = new Dictionary<int, UnitView>();
+        private readonly Queue<IEnumerator> playQueue = new Queue<IEnumerator>();
         private BattleState state;
-        private int runningAnimations;
+        private bool playing;
 
-        /// <summary>이동 연출이 하나라도 진행 중이면 true. 그동안 입력을 막는 데 쓴다.</summary>
-        public bool IsAnimating => runningAnimations > 0;
+        /// <summary>연출이 진행 중이거나 대기 중이면 true. 그동안 입력을 막는다.</summary>
+        public bool IsAnimating => playing || playQueue.Count > 0;
 
         public void Bind(BattleState battleState)
         {
@@ -32,6 +38,7 @@ namespace TBR.View.Units
 
             state.UnitAdded += CreateView;
             state.UnitMoved += OnUnitMoved;
+            state.SkillUsed += OnSkillUsed;
         }
 
         private void OnDestroy()
@@ -44,6 +51,7 @@ namespace TBR.View.Units
             if (state == null) return;
             state.UnitAdded -= CreateView;
             state.UnitMoved -= OnUnitMoved;
+            state.SkillUsed -= OnSkillUsed;
             state = null;
         }
 
@@ -52,14 +60,19 @@ namespace TBR.View.Units
             return unit != null && views.TryGetValue(unit.Id, out UnitView view) ? view : null;
         }
 
-        /// <summary>모든 유닛의 표시를 Logic 상태에 맞춘다. 턴이 바뀔 때 호출.</summary>
+        /// <summary>행동을 모두 마친 유닛을 어둡게 표시한다.</summary>
         public void RefreshAll()
         {
             if (state == null) return;
             foreach (Unit unit in state.Units)
-                if (views.TryGetValue(unit.Id, out UnitView view))
-                    view.SetExhausted(unit.HasMoved);
+            {
+                if (!unit.IsAlive || !views.TryGetValue(unit.Id, out UnitView view)) continue;
+                bool done = !state.CanMove(unit) && !state.CanAct(unit) && (unit.HasMoved || unit.HasActed);
+                view.SetExhausted(done);
+            }
         }
+
+        // ---------- 이벤트 처리 ----------
 
         private void CreateView(Unit unit)
         {
@@ -77,15 +90,68 @@ namespace TBR.View.Units
             foreach (GridPos pos in path)
                 points.Add(ToWorld(pos));
 
-            view.SetExhausted(unit.HasMoved);
-            StartCoroutine(RunMove(view, points));
+            Enqueue(view.MoveAlong(points));
+            Enqueue(RefreshRoutine());
         }
 
-        private System.Collections.IEnumerator RunMove(UnitView view, List<Vector3> points)
+        private void OnSkillUsed(ActionResult result)
         {
-            runningAnimations++;
-            yield return view.MoveAlong(points);
-            runningAnimations--;
+            Enqueue(PlayAction(result));
+            Enqueue(RefreshRoutine());
+        }
+
+        private IEnumerator PlayAction(ActionResult result)
+        {
+            if (views.TryGetValue(result.Attacker.Id, out UnitView attacker))
+                yield return attacker.Lunge(ToWorld(result.Target));
+
+            foreach (CombatEvent e in result.Events)
+            {
+                if (!views.TryGetValue(e.Unit.Id, out UnitView view))
+                    continue;
+
+                switch (e.Type)
+                {
+                    case CombatEventType.Damaged:
+                        yield return view.HitFlash(e.HpAfter);
+                        break;
+                    case CombatEventType.Pushed:
+                        yield return view.PushTo(ToWorld(e.To));
+                        break;
+                    case CombatEventType.Bumped:
+                        yield return view.Bump(ToWorld(e.To));
+                        break;
+                    case CombatEventType.Fell:
+                        yield return view.FallInto(ToWorld(e.To));
+                        break;
+                    case CombatEventType.Died:
+                        yield return view.Die();
+                        break;
+                }
+            }
+        }
+
+        private IEnumerator RefreshRoutine()
+        {
+            RefreshAll();
+            yield break;
+        }
+
+        // ---------- 재생 대기열 ----------
+
+        private void Enqueue(IEnumerator routine)
+        {
+            playQueue.Enqueue(routine);
+            if (!playing)
+                StartCoroutine(RunQueue());
+        }
+
+        private IEnumerator RunQueue()
+        {
+            playing = true;
+            while (playQueue.Count > 0)
+                yield return StartCoroutine(playQueue.Dequeue());
+            playing = false;
         }
 
         private Vector3 ToWorld(GridPos pos)

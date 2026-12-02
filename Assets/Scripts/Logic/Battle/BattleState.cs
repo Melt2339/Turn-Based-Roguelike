@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TBR.Logic.Combat;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
 
@@ -16,34 +17,52 @@ namespace TBR.Logic.Battle
         private int nextUnitId = 1;
 
         public BattleGrid Grid { get; }
+
+        /// <summary>죽은 유닛도 포함한다. 살아 있는지는 Unit.IsAlive로 확인.</summary>
         public IReadOnlyList<Unit> Units => units;
+
+        public BattleOutcome Outcome { get; private set; } = BattleOutcome.Ongoing;
 
         public event Action<Unit> UnitAdded;
 
-        /// <summary>유닛이 이동했을 때. 경로는 출발 칸 제외, 도착 칸 포함.</summary>
+        /// <summary>유닛이 스스로 이동했을 때. 경로는 출발 칸 제외, 도착 칸 포함.</summary>
         public event Action<Unit, IReadOnlyList<GridPos>> UnitMoved;
+
+        /// <summary>스킬을 사용했을 때. 결과 이벤트 목록이 들어 있다.</summary>
+        public event Action<ActionResult> SkillUsed;
+
+        public event Action<BattleOutcome> BattleEnded;
 
         public BattleState(BattleGrid grid)
         {
             Grid = grid ?? throw new ArgumentNullException(nameof(grid));
         }
 
-        public Unit SpawnUnit(string name, Team team, int maxHp, int moveRange, GridPos pos)
+        public Unit SpawnUnit(UnitData data, Team team, GridPos pos)
         {
+            if (data == null)
+                throw new ArgumentNullException(nameof(data));
             if (!Grid.InBounds(pos))
-                throw new InvalidOperationException($"{name}: {pos}는 격자 밖입니다.");
+                throw new InvalidOperationException($"{data.Name}: {pos}는 격자 밖입니다.");
             if (!Grid.GetTile(pos).IsWalkable)
-                throw new InvalidOperationException($"{name}: {pos}는 설 수 없는 칸입니다.");
+                throw new InvalidOperationException($"{data.Name}: {pos}는 설 수 없는 칸입니다.");
             if (occupancy.ContainsKey(pos))
-                throw new InvalidOperationException($"{name}: {pos}에 이미 유닛이 있습니다.");
+                throw new InvalidOperationException($"{data.Name}: {pos}에 이미 유닛이 있습니다.");
 
-            var unit = new Unit(nextUnitId++, name, team, maxHp, moveRange, pos);
+            var unit = new Unit(nextUnitId++, data, team, pos);
             units.Add(unit);
             occupancy[pos] = unit;
             UnitAdded?.Invoke(unit);
             return unit;
         }
 
+        /// <summary>테스트용 간편 버전 (스킬 없는 유닛).</summary>
+        public Unit SpawnUnit(string name, Team team, int maxHp, int moveRange, GridPos pos)
+        {
+            return SpawnUnit(new UnitData(name, maxHp, moveRange), team, pos);
+        }
+
+        /// <summary>살아 있는 유닛만 반환한다.</summary>
         public Unit GetUnitAt(GridPos pos)
         {
             return occupancy.TryGetValue(pos, out Unit unit) ? unit : null;
@@ -51,9 +70,16 @@ namespace TBR.Logic.Battle
 
         public bool IsOccupied(GridPos pos) => occupancy.ContainsKey(pos);
 
+        public bool CanMove(Unit unit) =>
+            Outcome == BattleOutcome.Ongoing && unit.IsAlive && !unit.HasMoved && !unit.HasActed;
+
+        public bool CanAct(Unit unit) =>
+            Outcome == BattleOutcome.Ongoing && unit.IsAlive && !unit.HasActed && unit.Skill != null;
+
         public MoveRange GetMoveRange(Unit unit) => MoveRange.Calculate(this, unit);
 
-        public bool CanMove(Unit unit) => unit.IsAlive && !unit.HasMoved;
+        public HashSet<GridPos> GetSkillTargets(Unit unit) =>
+            SkillTargeting.GetTargets(this, unit, unit.Skill);
 
         /// <summary>규칙상 가능한 이동이면 실행하고 true. 불가능하면 아무것도 바꾸지 않고 false.</summary>
         public bool TryMove(Unit unit, GridPos destination)
@@ -66,21 +92,94 @@ namespace TBR.Logic.Battle
                 return false;
 
             IReadOnlyList<GridPos> path = range.GetPath(destination);
-
-            occupancy.Remove(unit.Pos);
-            unit.Pos = destination;
-            occupancy[destination] = unit;
+            Relocate(unit, destination);
             unit.HasMoved = true;
 
             UnitMoved?.Invoke(unit, path);
             return true;
         }
 
+        /// <summary>규칙상 가능한 대상이면 스킬을 쓰고 true. 공격 후에는 이동할 수 없다.</summary>
+        public bool TryUseSkill(Unit unit, GridPos target)
+        {
+            if (!CanAct(unit))
+                return false;
+            if (!SkillTargeting.GetTargets(this, unit, unit.Skill).Contains(target))
+                return false;
+
+            unit.HasActed = true;
+            unit.HasMoved = true;
+
+            List<CombatEvent> events = CombatResolver.Resolve(this, unit, unit.Skill, target);
+            SkillUsed?.Invoke(new ActionResult(unit, unit.Skill, target, events));
+
+            UpdateOutcome();
+            return true;
+        }
+
+        internal void ApplyDamage(Unit unit, int amount, List<CombatEvent> log)
+        {
+            if (!unit.IsAlive || amount <= 0)
+                return;
+
+            unit.Hp = Math.Max(0, unit.Hp - amount);
+            log.Add(CombatEvent.Damaged(unit, amount, unit.Hp));
+
+            if (!unit.IsAlive)
+            {
+                occupancy.Remove(unit.Pos);
+                log.Add(CombatEvent.Died(unit));
+            }
+        }
+
+        internal void Relocate(Unit unit, GridPos to)
+        {
+            occupancy.Remove(unit.Pos);
+            unit.Pos = to;
+            occupancy[to] = unit;
+        }
+
+        internal void Fall(Unit unit, GridPos chasm, List<CombatEvent> log)
+        {
+            GridPos from = unit.Pos;
+            occupancy.Remove(from);
+            unit.Pos = chasm;
+            unit.Hp = 0;
+            log.Add(CombatEvent.Fell(unit, from, chasm));
+            log.Add(CombatEvent.Died(unit));
+        }
+
         internal void ResetTurnFlags(Team team)
         {
             foreach (Unit unit in units)
-                if (unit.Team == team)
-                    unit.HasMoved = false;
+            {
+                if (unit.Team != team) continue;
+                unit.HasMoved = false;
+                unit.HasActed = false;
+            }
+        }
+
+        private void UpdateOutcome()
+        {
+            if (Outcome != BattleOutcome.Ongoing)
+                return;
+
+            bool anyPlayer = false;
+            bool anyEnemy = false;
+            foreach (Unit unit in units)
+            {
+                if (!unit.IsAlive) continue;
+                if (unit.Team == Team.Player) anyPlayer = true;
+                else anyEnemy = true;
+            }
+
+            if (!anyPlayer)
+                Outcome = BattleOutcome.PlayerLost;
+            else if (!anyEnemy)
+                Outcome = BattleOutcome.PlayerWon;
+
+            if (Outcome != BattleOutcome.Ongoing)
+                BattleEnded?.Invoke(Outcome);
         }
     }
 }

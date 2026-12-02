@@ -547,31 +547,21 @@ MonoBehaviour:
   - ......#.
   - ........
   spawns:
-  - name: Knight
+  - definition: {fileID: 11400000, guid: 303efd8946de4648bd46f1262db8e31e, type: 2}
     team: 0
     position: {x: 1, y: 0}
-    maxHp: 3
-    moveRange: 3
-  - name: Archer
+  - definition: {fileID: 11400000, guid: ed78f63ab7df49b2b2386657f82e266b, type: 2}
     team: 0
     position: {x: 3, y: 0}
-    maxHp: 2
-    moveRange: 3
-  - name: Mage
+  - definition: {fileID: 11400000, guid: 8d925c1a01324f5fae41908b11fb1f5b, type: 2}
     team: 0
     position: {x: 5, y: 0}
-    maxHp: 2
-    moveRange: 4
-  - name: Slime
+  - definition: {fileID: 11400000, guid: 1a76dbf2675446f1aa62f3aebf6cde1e, type: 2}
     team: 1
     position: {x: 4, y: 6}
-    maxHp: 2
-    moveRange: 2
-  - name: Bat
+  - definition: {fileID: 11400000, guid: 6e8b8aa0d05246f19d56c5044393174f, type: 2}
     team: 1
     position: {x: 6, y: 7}
-    maxHp: 1
-    moveRange: 4
 --- !u!4 &1487372965
 Transform:
   m_ObjectHideFlags: 0

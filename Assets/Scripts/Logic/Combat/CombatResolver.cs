@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using TBR.Logic.Battle;
+using TBR.Logic.Grid;
+using TBR.Logic.Units;
+
+namespace TBR.Logic.Combat
+{
+    /// <summary>
+    /// 스킬 효과를 계산해서 BattleState에 반영하고, 일어난 일을 순서대로 기록한다.
+    /// 밀어내기 규칙:
+    ///   빈 바닥 → 이동 / 벽·맵 끝 → 제자리, 피해 1 / 다른 유닛 → 둘 다 제자리, 둘 다 피해 1 / 낭떠러지 → 즉사
+    /// 피해로 죽은 유닛은 밀려나지 않는다.
+    /// </summary>
+    internal static class CombatResolver
+    {
+        public const int CollisionDamage = 1;
+
+        public static List<CombatEvent> Resolve(BattleState state, Unit attacker, SkillData skill, GridPos target)
+        {
+            var log = new List<CombatEvent>();
+
+            switch (skill.Shape)
+            {
+                case SkillShape.Melee:
+                case SkillShape.Projectile:
+                {
+                    Unit victim = state.GetUnitAt(target);
+                    if (victim != null)
+                    {
+                        state.ApplyDamage(victim, skill.Damage, log);
+                        if (victim.IsAlive)
+                            Push(state, victim, DirectionOf(attacker.Pos, target), log);
+                    }
+                    break;
+                }
+
+                case SkillShape.Artillery:
+                {
+                    Unit center = state.GetUnitAt(target);
+                    if (center != null)
+                        state.ApplyDamage(center, skill.Damage, log);
+
+                    // 먼저 대상을 모아둔 뒤 민다 (미는 도중 위치가 바뀌어도 대상이 흔들리지 않게)
+                    var pushes = new List<(Unit unit, GridPos dir)>();
+                    foreach (GridPos dir in GridPos.Directions4)
+                    {
+                        Unit neighbor = state.GetUnitAt(target + dir);
+                        if (neighbor != null)
+                            pushes.Add((neighbor, dir));
+                    }
+
+                    foreach ((Unit unit, GridPos dir) in pushes)
+                        if (unit.IsAlive)
+                            Push(state, unit, dir, log);
+                    break;
+                }
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(skill), skill.Shape, "처리하지 않은 스킬 형태");
+            }
+
+            return log;
+        }
+
+        public static void Push(BattleState state, Unit unit, GridPos dir, List<CombatEvent> log)
+        {
+            GridPos from = unit.Pos;
+            GridPos to = from + dir;
+
+            if (!state.Grid.InBounds(to) || state.Grid.GetTile(to).Type == TileType.Wall)
+            {
+                log.Add(CombatEvent.Bumped(unit, from, to));
+                state.ApplyDamage(unit, CollisionDamage, log);
+                return;
+            }
+
+            Unit blocker = state.GetUnitAt(to);
+            if (blocker != null)
+            {
+                log.Add(CombatEvent.Bumped(unit, from, to));
+                state.ApplyDamage(unit, CollisionDamage, log);
+                state.ApplyDamage(blocker, CollisionDamage, log);
+                return;
+            }
+
+            if (state.Grid.GetTile(to).Type == TileType.Chasm)
+            {
+                state.Fall(unit, to, log);
+                return;
+            }
+
+            state.Relocate(unit, to);
+            log.Add(CombatEvent.Pushed(unit, from, to));
+        }
+
+        private static GridPos DirectionOf(GridPos from, GridPos to)
+        {
+            return new GridPos(Math.Sign(to.X - from.X), Math.Sign(to.Y - from.Y));
+        }
+    }
+}

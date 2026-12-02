@@ -11,13 +11,17 @@ namespace TBR.View.Grid
         [SerializeField] private Renderer targetRenderer;
         [SerializeField] private Color hoverTint = new Color(1f, 0.95f, 0.6f);
         [SerializeField] private Color selectedTint = new Color(0.4f, 0.8f, 1f);
+
+        [Header("강조 색")]
+        [SerializeField] private Color originTint = new Color(1f, 0.85f, 0.3f);
         [SerializeField] private Color moveRangeTint = new Color(0.3f, 0.6f, 1f);
+        [SerializeField] private Color attackRangeTint = new Color(1f, 0.3f, 0.25f);
 
         private MaterialPropertyBlock block;
         private Color baseColor;
         private bool hovered;
         private bool selected;
-        private bool inMoveRange;
+        private TileHighlight highlight;
 
         public GridPos Pos { get; private set; }
 
@@ -54,21 +58,25 @@ namespace TBR.View.Grid
             ApplyColor();
         }
 
-        public void SetInMoveRange(bool value)
+        public void SetHighlight(TileHighlight value)
         {
-            if (inMoveRange == value) return;
-            inMoveRange = value;
+            if (highlight == value) return;
+            highlight = value;
             ApplyColor();
         }
 
-        // 우선순위: 선택 > 호버 > 이동 범위 > 기본
+        // 우선순위: 선택 > 호버 > 강조 > 기본
         private void ApplyColor()
         {
             if (targetRenderer == null) return;
 
             Color color = baseColor;
-            if (inMoveRange)
-                color = Color.Lerp(color, moveRangeTint, 0.45f);
+            switch (highlight)
+            {
+                case TileHighlight.Origin: color = Color.Lerp(color, originTint, 0.5f); break;
+                case TileHighlight.MoveRange: color = Color.Lerp(color, moveRangeTint, 0.45f); break;
+                case TileHighlight.AttackRange: color = Color.Lerp(color, attackRangeTint, 0.5f); break;
+            }
             if (hovered)
                 color = Color.Lerp(color, hoverTint, 0.4f);
             if (selected)

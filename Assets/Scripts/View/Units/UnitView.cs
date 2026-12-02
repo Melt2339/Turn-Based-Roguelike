@@ -5,7 +5,10 @@ using UnityEngine;
 
 namespace TBR.View.Units
 {
-    /// <summary>유닛 하나의 화면 표시. 상태는 Unit(Logic)을 읽기만 하고 직접 바꾸지 않는다.</summary>
+    /// <summary>
+    /// 유닛 하나의 화면 표시와 연출. 상태는 Unit(Logic)을 읽기만 하고 직접 바꾸지 않는다.
+    /// 체력 숫자는 임시 표시(레거시 TextMesh)이며 7단계 연출 작업에서 교체한다.
+    /// </summary>
     public class UnitView : MonoBehaviour
     {
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -14,19 +17,42 @@ namespace TBR.View.Units
         [SerializeField] private Color playerColor = new Color(0.25f, 0.55f, 1f);
         [SerializeField] private Color enemyColor = new Color(0.9f, 0.3f, 0.25f);
         [SerializeField, Range(0f, 1f)] private float exhaustedDarken = 0.5f;
+
+        [Header("연출 속도")]
         [SerializeField, Min(0.01f)] private float secondsPerTile = 0.12f;
+        [SerializeField, Min(0.01f)] private float pushSeconds = 0.15f;
+        [SerializeField, Min(0.01f)] private float hitFlashSeconds = 0.12f;
+
+        [Header("체력 표시 (임시)")]
+        [SerializeField] private float labelHeight = 1.0f;
+        [SerializeField] private float labelSize = 0.08f;
 
         private MaterialPropertyBlock block;
         private bool exhausted;
+        private bool flashing;
+        private TextMesh hpLabel;
+        private Camera cachedCamera;
 
         public Unit Model { get; private set; }
-        public bool IsMoving { get; private set; }
 
         private void Awake()
         {
             if (targetRenderer == null)
                 targetRenderer = GetComponentInChildren<Renderer>();
             block = new MaterialPropertyBlock();
+            CreateLabel();
+        }
+
+        private void LateUpdate()
+        {
+            if (hpLabel == null) return;
+            if (cachedCamera == null) cachedCamera = Camera.main;
+            if (cachedCamera == null) return;
+
+            // 유닛이 회전해도 글자는 항상 카메라를 향하고 같은 높이에 있게
+            hpLabel.transform.SetPositionAndRotation(
+                transform.position + Vector3.up * labelHeight,
+                cachedCamera.transform.rotation);
         }
 
         public void Setup(Unit unit, Vector3 worldPos)
@@ -34,10 +60,10 @@ namespace TBR.View.Units
             Model = unit;
             name = $"Unit {unit.Name}#{unit.Id}";
             transform.position = worldPos;
+            SetHpText(unit.Hp);
             ApplyColor();
         }
 
-        /// <summary>이번 턴에 이미 행동한 유닛은 어둡게 표시한다.</summary>
         public void SetExhausted(bool value)
         {
             if (exhausted == value) return;
@@ -45,29 +71,104 @@ namespace TBR.View.Units
             ApplyColor();
         }
 
+        public void SetHpText(int hp)
+        {
+            if (hpLabel != null && Model != null)
+                hpLabel.text = $"{hp}/{Model.MaxHp}";
+        }
+
+        // ---------- 연출 (UnitsView가 순서대로 실행) ----------
+
         public IEnumerator MoveAlong(IReadOnlyList<Vector3> points)
         {
-            IsMoving = true;
-
             foreach (Vector3 target in points)
             {
-                Vector3 start = transform.position;
-                Vector3 flatDir = target - start;
-                flatDir.y = 0f;
-                if (flatDir.sqrMagnitude > 0.0001f)
-                    transform.rotation = Quaternion.LookRotation(flatDir);
-
-                float t = 0f;
-                while (t < 1f)
-                {
-                    t += Time.deltaTime / secondsPerTile;
-                    transform.position = Vector3.Lerp(start, target, Mathf.SmoothStep(0f, 1f, t));
-                    yield return null;
-                }
-                transform.position = target;
+                Face(target);
+                yield return Tween(transform.position, target, secondsPerTile);
             }
+        }
 
-            IsMoving = false;
+        /// <summary>공격 방향으로 살짝 내밀었다가 돌아온다.</summary>
+        public IEnumerator Lunge(Vector3 targetWorld)
+        {
+            Face(targetWorld);
+            Vector3 start = transform.position;
+            Vector3 dir = targetWorld - start;
+            dir.y = 0f;
+            Vector3 peak = start + dir.normalized * 0.3f;
+
+            yield return Tween(start, peak, 0.08f);
+            yield return Tween(peak, start, 0.1f);
+        }
+
+        public IEnumerator PushTo(Vector3 targetWorld)
+        {
+            yield return Tween(transform.position, targetWorld, pushSeconds);
+        }
+
+        /// <summary>부딪힐 곳 쪽으로 조금 밀렸다가 튕겨 돌아온다.</summary>
+        public IEnumerator Bump(Vector3 blockedWorld)
+        {
+            Vector3 start = transform.position;
+            Vector3 dir = blockedWorld - start;
+            dir.y = 0f;
+            Vector3 peak = start + dir.normalized * 0.35f;
+
+            yield return Tween(start, peak, pushSeconds * 0.6f);
+            yield return Tween(peak, start, pushSeconds * 0.6f);
+        }
+
+        public IEnumerator FallInto(Vector3 chasmWorld)
+        {
+            yield return Tween(transform.position, chasmWorld, pushSeconds);
+            yield return Tween(chasmWorld, chasmWorld + Vector3.down * 2f, 0.35f);
+        }
+
+        public IEnumerator HitFlash(int hpAfter)
+        {
+            SetHpText(hpAfter);
+            flashing = true;
+            ApplyColor();
+            yield return new WaitForSeconds(hitFlashSeconds);
+            flashing = false;
+            ApplyColor();
+        }
+
+        public IEnumerator Die()
+        {
+            Vector3 startScale = transform.localScale;
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.deltaTime / 0.25f;
+                transform.localScale = Vector3.Lerp(startScale, Vector3.zero, t);
+                yield return null;
+            }
+            gameObject.SetActive(false);
+            if (hpLabel != null)
+                hpLabel.gameObject.SetActive(false);
+        }
+
+        // ---------- 내부 ----------
+
+        private IEnumerator Tween(Vector3 from, Vector3 to, float duration)
+        {
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.deltaTime / duration;
+                transform.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t));
+                yield return null;
+            }
+            transform.position = to;
+        }
+
+        private void Face(Vector3 targetWorld)
+        {
+            Vector3 dir = targetWorld - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 0.0001f)
+                transform.rotation = Quaternion.LookRotation(dir);
         }
 
         private void ApplyColor()
@@ -77,10 +178,32 @@ namespace TBR.View.Units
             Color color = Model.Team == Team.Player ? playerColor : enemyColor;
             if (exhausted)
                 color = Color.Lerp(color, Color.black, exhaustedDarken);
+            if (flashing)
+                color = Color.white;
 
             targetRenderer.GetPropertyBlock(block);
             block.SetColor(BaseColorId, color);
             targetRenderer.SetPropertyBlock(block);
+        }
+
+        private void CreateLabel()
+        {
+            // 유닛 크기/회전의 영향을 받지 않도록 자식이 아닌 별도 오브젝트로 만든다
+            var go = new GameObject("HP Label");
+            hpLabel = go.AddComponent<TextMesh>();
+            hpLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            hpLabel.fontSize = 48;
+            hpLabel.characterSize = labelSize;
+            hpLabel.anchor = TextAnchor.MiddleCenter;
+            hpLabel.alignment = TextAlignment.Center;
+            hpLabel.color = Color.white;
+            go.GetComponent<MeshRenderer>().sharedMaterial = hpLabel.font.material;
+        }
+
+        private void OnDestroy()
+        {
+            if (hpLabel != null)
+                Destroy(hpLabel.gameObject);
         }
     }
 }
