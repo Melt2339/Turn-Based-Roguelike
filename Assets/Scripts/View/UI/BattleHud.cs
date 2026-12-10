@@ -34,6 +34,10 @@ namespace TBR.View.UI
         private GameObject cardPanelRoot;
         private Text cardPanelTitle;
         private RectTransform cardRow;
+        private Button newRunButton;
+        private GameObject confirmRoot;
+        private Text confirmBody;
+        private Action confirmAction;
 
         /// <summary>카드 선택 창에 보여줄 카드 한 장.</summary>
         public struct CardInfo
@@ -50,6 +54,9 @@ namespace TBR.View.UI
 
         public event Action EndTurnClicked;
         public event Action UndoClicked;
+
+        /// <summary>오른쪽 위 '새로 시작'을 누르고 확인 창에서 '예'를 골랐을 때.</summary>
+        public event Action NewRunConfirmed;
 
         public static BattleHud Create()
         {
@@ -103,7 +110,12 @@ namespace TBR.View.UI
             panelAction = null;
         }
 
-        public bool IsPanelOpen => panelRoot.activeSelf || cardPanelRoot.activeSelf;
+        public bool IsPanelOpen => panelRoot.activeSelf || cardPanelRoot.activeSelf || confirmRoot.activeSelf;
+
+        /// <summary>확인 창이 떠 있는지. 떠 있는 동안 전투 단축키를 막는 데 쓴다.</summary>
+        public bool IsConfirmOpen => confirmRoot.activeSelf;
+
+        public void SetNewRunButtonVisible(bool visible) => newRunButton.gameObject.SetActive(visible);
 
         /// <summary>되돌리기 버튼 위 작은 안내 (왜 되돌릴 수 없는지 등). 빈 문자열이면 숨김.</summary>
         public void SetUndoNote(string text)
@@ -164,8 +176,65 @@ namespace TBR.View.UI
             undoNote.color = new Color(1f, 0.85f, 0.5f);
             Place(undoNote.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 120), new Vector2(700, 60));
 
+            newRunButton = CreateButton(root, "새로 시작", out _);
+            Place((RectTransform)newRunButton.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-30, -25), new Vector2(200, 60));
+            newRunButton.GetComponent<Image>().color = new Color(0.45f, 0.2f, 0.2f);
+            newRunButton.onClick.AddListener(() =>
+                ShowConfirm("지금 판을 버리고 처음부터 다시 시작할까요?\n저장된 진행도 지워집니다.", () => NewRunConfirmed?.Invoke()));
+
             BuildPanel(root);
             BuildCardPanel(root);
+            BuildConfirm(root); // 다른 창보다 위에 그려지도록 마지막에 만든다
+        }
+
+        /// <summary>예/아니오 확인 창. 다른 창 위에 뜨고, 아니오를 누르면 아래 창은 그대로 남는다.</summary>
+        private void ShowConfirm(string body, Action onYes)
+        {
+            confirmBody.text = body;
+            confirmAction = onYes;
+            confirmRoot.SetActive(true);
+        }
+
+        private void BuildConfirm(RectTransform root)
+        {
+            confirmRoot = new GameObject("Confirm", typeof(RectTransform), typeof(Image));
+            var blocker = (RectTransform)confirmRoot.transform;
+            blocker.SetParent(root, false);
+            blocker.anchorMin = Vector2.zero;
+            blocker.anchorMax = Vector2.one;
+            blocker.offsetMin = Vector2.zero;
+            blocker.offsetMax = Vector2.zero;
+            confirmRoot.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+
+            var box = new GameObject("Box", typeof(RectTransform), typeof(Image));
+            var boxRect = (RectTransform)box.transform;
+            boxRect.SetParent(blocker, false);
+            Place(boxRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700, 320));
+            box.GetComponent<Image>().color = PanelColor;
+
+            confirmBody = CreateText(boxRect, "Body", 28, TextAnchor.MiddleCenter);
+            Place(confirmBody.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(640, 160));
+
+            Button yes = CreateButton(boxRect, "예, 새로 시작", out _);
+            Place((RectTransform)yes.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-150, 30), new Vector2(260, 70));
+            yes.GetComponent<Image>().color = new Color(0.6f, 0.25f, 0.25f);
+            yes.onClick.AddListener(() =>
+            {
+                Action action = confirmAction;
+                confirmAction = null;
+                confirmRoot.SetActive(false);
+                action?.Invoke();
+            });
+
+            Button no = CreateButton(boxRect, "아니오", out _);
+            Place((RectTransform)no.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(150, 30), new Vector2(260, 70));
+            no.onClick.AddListener(() =>
+            {
+                confirmAction = null;
+                confirmRoot.SetActive(false);
+            });
+
+            confirmRoot.SetActive(false);
         }
 
         private void BuildCardPanel(RectTransform root)

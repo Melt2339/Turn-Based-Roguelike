@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TBR.Logic.Run;
 
 namespace TBR.Logic.Rewards
 {
@@ -53,7 +54,7 @@ namespace TBR.Logic.Rewards
         }
 
         /// <summary>위험 카드가 앞, 안전 카드가 뒤. 카드가 모자라면 있는 만큼만 낸다.</summary>
-        public static List<RewardCard> Draw(IReadOnlyList<RewardCard> pool, Random rng, int risky = RiskyCount, int safe = SafeCount)
+        public static List<RewardCard> Draw(IReadOnlyList<RewardCard> pool, GameRandom rng, int risky = RiskyCount, int safe = SafeCount)
         {
             var result = new List<RewardCard>();
             result.AddRange(DrawFrom(pool.Where(c => !c.IsSafe).ToList(), rng, risky));
@@ -61,7 +62,7 @@ namespace TBR.Logic.Rewards
             return result;
         }
 
-        private static IEnumerable<RewardCard> DrawFrom(List<RewardCard> candidates, Random rng, int count)
+        private static IEnumerable<RewardCard> DrawFrom(List<RewardCard> candidates, GameRandom rng, int count)
         {
             for (int i = 0; i < count && candidates.Count > 0; i++)
             {

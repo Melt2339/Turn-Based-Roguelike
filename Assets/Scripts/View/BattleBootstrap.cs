@@ -20,6 +20,9 @@ namespace TBR.View
     /// <summary>
     /// 전투 씬 진입점. 한 판(RunState)의 현재 칸을 보고 전투를 열거나 회복소 창을 띄운다.
     ///
+    /// 저장: 칸이 바뀔 때만 저장한다 (전투 시작 전, 회복소 도착, 전투 결과·카드 선택·휴식 직후).
+    /// 전투 도중에 끄면 그 전투를 처음부터 다시 한다. 판이 끝나면 저장을 지우고 플레이 기록을 한 줄 남긴다.
+    ///
     /// 칸이 바뀔 때마다 씬을 다시 불러온다. 전투마다 화면 오브젝트를 새로 만들기 때문에
     /// 이전 전투의 유닛·이벤트 구독이 남는 문제가 생기지 않는다. 판 정보는 RunSession(static)에 남는다.
     /// </summary>
@@ -39,6 +42,7 @@ namespace TBR.View
             hud = BattleHud.Create();
             hud.EndTurnClicked += battleController.EndTurn;
             hud.UndoClicked += battleController.UndoLastMove;
+            hud.NewRunConfirmed += AbandonAndRestart;
             hud.SetBattleButtonsVisible(false);
 
             if (runDefinition == null)
@@ -49,7 +53,7 @@ namespace TBR.View
 
             try
             {
-                run = RunSession.Current ??= runDefinition.CreateRun();
+                run = RunSession.Current ??= LoadOrCreateRun();
             }
             catch (Exception e)
             {
@@ -62,6 +66,8 @@ namespace TBR.View
                 ShowRunOver();
                 return;
             }
+
+            SaveRun();
 
             // 보상을 고르지 않은 채 씬이 다시 열린 경우 (정상 흐름에서는 없지만 안전하게)
             if (run.CurrentOffer != null)
@@ -86,6 +92,7 @@ namespace TBR.View
             if (hud == null || run == null) return;
 
             hud.SetStatus(BuildStatus());
+            battleController.InputBlocked = hud.IsConfirmOpen;
             hud.SetButtonStates(battleController.CanEndTurn, battleController.CanUndo);
             hud.SetUndoNote(battleController.UndoNote);
         }
@@ -137,16 +144,20 @@ namespace TBR.View
                 yield return null;
             yield return new WaitForSeconds(0.4f);
 
-            run.FinishBattle(battle);
+            run.FinishBattle(battle, battleController.TurnNumber);
             hud.SetBattleButtonsVisible(false);
             hud.SetHint("");
 
             if (run.Outcome != RunOutcome.Ongoing)
-                ShowRunOver();
+                EndRun();
             else if (run.CurrentOffer != null)
                 ShowRewards();
             else
                 ShowNextPanel("전투 승리");
+
+            // 보상 창에서 꺼도 전투를 다시 하지 않도록, 결과가 반영된 지금 저장한다
+            if (run.Outcome == RunOutcome.Ongoing)
+                SaveRun();
         }
 
         // ---------- 보상 카드 ----------
@@ -166,6 +177,7 @@ namespace TBR.View
             {
                 string chosen = run.CurrentOffer[index].Name;
                 run.ChooseCard(index);
+                SaveRun();
                 ShowNextPanel($"'{chosen}' 획득");
             });
         }
@@ -207,17 +219,44 @@ namespace TBR.View
                 {
                     run.Rest();
                     if (run.Outcome != RunOutcome.Ongoing)
-                        ShowRunOver();
-                    else
-                        ShowNextPanel("휴식 완료");
+                    {
+                        EndRun();
+                        return;
+                    }
+                    SaveRun();
+                    ShowNextPanel("휴식 완료");
                 });
         }
 
         // ---------- 판 종료 ----------
 
+        /// <summary>판이 방금 끝났을 때 한 번만 호출: 저장을 지우고 플레이 기록을 남긴다.</summary>
+        private void EndRun()
+        {
+            SaveSystem.Delete();
+            SaveSystem.AppendLog(run.ToLogEntry(runDefinition.RunId, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
+            ShowRunOver();
+        }
+
+        /// <summary>'새로 시작' 확인: 지금 판을 포기 기록으로 남기고 처음부터.</summary>
+        private void AbandonAndRestart()
+        {
+            if (run != null && run.Outcome == RunOutcome.Ongoing)
+            {
+                RunLogEntry entry = run.ToLogEntry(runDefinition.RunId, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                entry.result = "Abandoned";
+                SaveSystem.AppendLog(entry);
+            }
+
+            SaveSystem.Delete();
+            RunSession.Current = null;
+            ReloadScene();
+        }
+
         private void ShowRunOver()
         {
             hud.SetBattleButtonsVisible(false);
+            hud.SetNewRunButtonVisible(false);
 
             bool won = run.Outcome == RunOutcome.Won;
             hud.ShowPanel(
@@ -229,6 +268,35 @@ namespace TBR.View
                     RunSession.Current = null;
                     ReloadScene();
                 });
+        }
+
+        // ---------- 저장 ----------
+
+        /// <summary>저장 파일이 있으면 이어서, 없거나 맞지 않으면 새 판.</summary>
+        private RunState LoadOrCreateRun()
+        {
+            if (SaveSystem.TryLoad(out RunSaveData save))
+            {
+                try
+                {
+                    RunState restored = runDefinition.Restore(save);
+                    Debug.Log($"[BattleBootstrap] 저장된 판을 이어서 합니다 (칸 {restored.NodeIndex + 1}/{restored.Nodes.Count}).");
+                    return restored;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[BattleBootstrap] 저장을 불러올 수 없어 새 판으로 시작합니다: {e.Message}");
+                    SaveSystem.Delete();
+                }
+            }
+            return runDefinition.CreateRun();
+        }
+
+        private void SaveRun()
+        {
+            if (run.Outcome != RunOutcome.Ongoing || run.InBattle)
+                return;
+            SaveSystem.Save(run.ToSaveData(runDefinition.RunId));
         }
 
         private void ReloadScene()

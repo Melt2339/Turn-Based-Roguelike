@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using TBR.Logic.Rewards;
 using TBR.Logic.Run;
+using TBR.Logic.Units;
 using UnityEngine;
 
 namespace TBR.View.Data
@@ -27,15 +30,40 @@ namespace TBR.View.Data
         [Tooltip("0이면 매번 다른 카드. 0이 아니면 항상 같은 카드 순서 (버그 재현·테스트용)")]
         [SerializeField] private int fixedSeed;
 
+        /// <summary>저장 파일에 남기는 판 구성 이름. 다른 구성의 저장은 불러오지 않는다.</summary>
+        public string RunId => name;
+
         public RunState CreateRun()
+        {
+            Validate();
+            int seed = fixedSeed != 0 ? fixedSeed : Environment.TickCount;
+            return new RunState(PartyData(), BuildNodes(), Cards(), seed);
+        }
+
+        /// <summary>저장 데이터로 판을 이어서 만든다. 맞지 않는 저장이면 InvalidOperationException.</summary>
+        public RunState Restore(RunSaveData save)
+        {
+            Validate();
+            if (save.runId != RunId)
+                throw new InvalidOperationException($"다른 판 구성의 저장입니다 ('{save.runId}' ≠ '{RunId}').");
+            return RunState.Restore(PartyData(), BuildNodes(), Cards(), save, FindUnit);
+        }
+
+        private void Validate()
         {
             if (cardPool.Any(c => c == null))
                 throw new InvalidOperationException($"{name}: Card Pool에 비어 있는 칸이 있습니다.");
-
             if (party.Any(p => p == null))
                 throw new InvalidOperationException($"{name}: Party에 비어 있는 칸이 있습니다.");
+        }
 
-            var runNodes = nodes.Select((entry, i) =>
+        private IEnumerable<UnitData> PartyData() => party.Select(p => p.ToData());
+
+        private IEnumerable<RewardCard> Cards() => cardPool.Select(c => c.ToCard());
+
+        private List<RunNode> BuildNodes()
+        {
+            return nodes.Select((entry, i) =>
             {
                 if (entry.type == RunNodeType.Rest)
                     return RunNode.ForRest();
@@ -43,9 +71,16 @@ namespace TBR.View.Data
                     throw new InvalidOperationException($"{name}: Nodes {i}번 전투 칸에 Battle이 비어 있습니다.");
                 return RunNode.ForBattle(entry.battle.ToSetup());
             }).ToList();
+        }
 
-            int seed = fixedSeed != 0 ? fixedSeed : Environment.TickCount;
-            return new RunState(party.Select(p => p.ToData()), runNodes, cardPool.Select(c => c.ToCard()), seed);
+        /// <summary>저장된 '다음 전투 추가 적' 이름을 유닛 데이터로 되돌린다. 카드에 나오는 적만 대상.</summary>
+        private UnitData FindUnit(string unitName)
+        {
+            return Cards()
+                .SelectMany(c => c.Benefits.Concat(c.Costs))
+                .Where(e => e.Type == EffectType.ExtraEnemyNextBattle && e.Enemy != null)
+                .Select(e => e.Enemy)
+                .FirstOrDefault(u => u.Name == unitName);
         }
     }
 }

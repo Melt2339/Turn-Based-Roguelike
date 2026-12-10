@@ -29,9 +29,11 @@ namespace TBR.Logic.Run
         private readonly List<RewardCard> cardPool;
         private readonly List<StatModifier> modifiers = new List<StatModifier>();
         private readonly List<UnitData> pendingExtraEnemies = new List<UnitData>();
-        private readonly Random rng;
+        private readonly List<BattleRecord> records = new List<BattleRecord>();
+        private GameRandom rng;
         private int restHealBonus;
         private BattleState activeBattle;
+        private int[] hpBeforeBattle;
 
         public IReadOnlyList<PartyMember> Party => party;
         public IReadOnlyList<RunNode> Nodes => nodes;
@@ -57,6 +59,12 @@ namespace TBR.Logic.Run
 
         public RunNode CurrentNode => NodeIndex < nodes.Count ? nodes[NodeIndex] : null;
 
+        /// <summary>끝난 전투들의 기록 (플레이 기록용).</summary>
+        public IReadOnlyList<BattleRecord> Records => records;
+
+        /// <summary>전투가 진행 중이면 true. 전투 중에는 저장하지 않는다.</summary>
+        public bool InBattle => activeBattle != null;
+
         public int TotalBattles => nodes.Count(n => n.Type == RunNodeType.Battle);
 
         /// <summary>현재 칸까지 포함해 몇 번째 전투인지 (표시용).</summary>
@@ -71,7 +79,7 @@ namespace TBR.Logic.Run
             party = partyData.Select(d => new PartyMember(d)).ToList();
             nodes = runNodes.ToList();
             cardPool = rewardCards?.ToList() ?? new List<RewardCard>();
-            rng = new Random(seed);
+            rng = new GameRandom(seed);
 
             if (party.Count == 0) throw new ArgumentException("아군이 없습니다.", nameof(partyData));
             if (nodes.Count == 0) throw new ArgumentException("칸이 없습니다.", nameof(runNodes));
@@ -90,6 +98,7 @@ namespace TBR.Logic.Run
 
             var state = new BattleState(BattleGrid.FromRows(setup.MapRows.ToArray()));
             membersByUnitId.Clear();
+            hpBeforeBattle = party.Select(m => m.Hp).ToArray();
 
             for (int i = 0; i < party.Count; i++)
             {
@@ -117,7 +126,8 @@ namespace TBR.Logic.Run
         }
 
         /// <summary>끝난 전투의 결과를 반영하고 다음 칸으로 간다. 패배하면 판이 끝난다.</summary>
-        public void FinishBattle(BattleState battle)
+        /// <param name="turns">전투에 걸린 턴 수 (플레이 기록용)</param>
+        public void FinishBattle(BattleState battle, int turns = 0)
         {
             if (battle == null || battle != activeBattle)
                 throw new InvalidOperationException("진행 중인 전투가 아닙니다.");
@@ -126,6 +136,16 @@ namespace TBR.Logic.Run
 
             foreach (KeyValuePair<int, PartyMember> pair in membersByUnitId)
                 pair.Value.Hp = Math.Max(0, battle.FindUnit(pair.Key).Hp);
+
+            records.Add(new BattleRecord
+            {
+                battleNumber = CurrentBattleNumber,
+                won = battle.Outcome == BattleOutcome.PlayerWon,
+                turns = turns,
+                enemyCount = battle.Units.Count(u => u.Team == Team.Enemy),
+                partyHpBefore = hpBeforeBattle ?? Array.Empty<int>(),
+                partyHpAfter = party.Select(m => m.Hp).ToArray()
+            });
 
             membersByUnitId.Clear();
             activeBattle = null;
@@ -241,6 +261,107 @@ namespace TBR.Logic.Run
             if (node == null || node.Type != type)
                 throw new InvalidOperationException($"지금 칸은 {type}이(가) 아닙니다.");
             return node;
+        }
+
+        // ---------- 저장과 복원 ----------
+
+        /// <summary>지금 상태를 저장 데이터로. 전투 중에는 저장할 수 없다 (칸 단위 저장).</summary>
+        public RunSaveData ToSaveData(string runId)
+        {
+            if (activeBattle != null)
+                throw new InvalidOperationException("전투 중에는 저장하지 않습니다.");
+
+            return new RunSaveData
+            {
+                runId = runId ?? "",
+                nodeIndex = NodeIndex,
+                outcome = (int)Outcome,
+                rngState = rng.State,
+                restHealBonus = restHealBonus,
+                partyHp = party.Select(m => m.Hp).ToArray(),
+                modifiers = modifiers.Select(m => new ModifierSave
+                {
+                    team = (int)m.Team,
+                    unitName = m.UnitName ?? "",
+                    stat = (int)m.Stat,
+                    amount = m.Amount
+                }).ToArray(),
+                pendingExtraEnemies = pendingExtraEnemies.Select(e => e.Name).ToArray(),
+                chosenCards = ChosenCards.Select(c => cardPool.IndexOf(c)).ToArray(),
+                currentOffer = CurrentOffer?.Select(c => cardPool.IndexOf(c)).ToArray() ?? Array.Empty<int>(),
+                records = records.ToArray()
+            };
+        }
+
+        /// <summary>
+        /// 기획 데이터(파티·칸·카드 목록)로 판을 다시 만든 뒤 저장 데이터를 덮어쓴다.
+        /// 저장 데이터가 지금 기획 데이터와 맞지 않으면 InvalidOperationException.
+        /// </summary>
+        /// <param name="findUnit">이름으로 유닛 데이터 찾기 (다음 전투 추가 적 복원용)</param>
+        public static RunState Restore(IEnumerable<UnitData> partyData, IEnumerable<RunNode> runNodes,
+            IEnumerable<RewardCard> rewardCards, RunSaveData save, Func<string, UnitData> findUnit)
+        {
+            if (save == null) throw new ArgumentNullException(nameof(save));
+            if (save.version != RunSaveData.CurrentVersion)
+                throw new InvalidOperationException($"저장 형식 버전이 다릅니다 ({save.version} ≠ {RunSaveData.CurrentVersion}).");
+
+            var run = new RunState(partyData, runNodes, rewardCards);
+
+            if (save.partyHp == null || save.partyHp.Length != run.party.Count)
+                throw new InvalidOperationException("저장된 파티 인원이 지금 판 구성과 다릅니다.");
+            if (save.nodeIndex < 0 || save.nodeIndex > run.nodes.Count)
+                throw new InvalidOperationException("저장된 칸 번호가 판 구성 범위를 벗어났습니다.");
+
+            run.NodeIndex = save.nodeIndex;
+            run.Outcome = (RunOutcome)save.outcome;
+            run.rng = GameRandom.FromState(save.rngState);
+            run.restHealBonus = save.restHealBonus;
+
+            foreach (ModifierSave m in save.modifiers ?? Array.Empty<ModifierSave>())
+                run.modifiers.Add(new StatModifier((Team)m.team,
+                    string.IsNullOrEmpty(m.unitName) ? null : m.unitName, (StatType)m.stat, m.amount));
+
+            // 저장된 체력을 그대로 쓰기 위해, 체력 보정 없이 수치만 다시 계산한다
+            for (int i = 0; i < run.party.Count; i++)
+            {
+                PartyMember member = run.party[i];
+                member.Data = StatCalculator.Apply(member.BaseData, Team.Player, run.modifiers);
+                member.Hp = Math.Max(0, Math.Min(save.partyHp[i], member.MaxHp));
+            }
+
+            foreach (string name in save.pendingExtraEnemies ?? Array.Empty<string>())
+                run.pendingExtraEnemies.Add(findUnit?.Invoke(name)
+                    ?? throw new InvalidOperationException($"저장된 추가 적 '{name}'을(를) 찾을 수 없습니다."));
+
+            run.ChosenCards.AddRange((save.chosenCards ?? Array.Empty<int>()).Select(run.CardAt));
+            if (save.currentOffer != null && save.currentOffer.Length > 0)
+                run.CurrentOffer = save.currentOffer.Select(run.CardAt).ToList();
+
+            run.records.AddRange(save.records ?? Array.Empty<BattleRecord>());
+            return run;
+        }
+
+        /// <summary>판이 끝났을 때 남길 플레이 기록 한 줄.</summary>
+        public RunLogEntry ToLogEntry(string runId, string finishedAt)
+        {
+            return new RunLogEntry
+            {
+                finishedAt = finishedAt ?? "",
+                runId = runId ?? "",
+                result = Outcome.ToString(),
+                battlesWon = records.Count(r => r.won),
+                totalBattles = TotalBattles,
+                chosenCards = ChosenCards.Select(c => c.Name).ToArray(),
+                battles = records.ToArray(),
+                finalPartyHp = party.Select(m => m.Hp).ToArray()
+            };
+        }
+
+        private RewardCard CardAt(int index)
+        {
+            if (index < 0 || index >= cardPool.Count)
+                throw new InvalidOperationException($"저장된 카드 번호 {index}가 카드 목록 범위를 벗어났습니다.");
+            return cardPool[index];
         }
 
         private void Advance()

@@ -102,7 +102,11 @@ namespace TBR.View.Battle
         public int TurnNumber => turns?.TurnNumber ?? 0;
         public TurnPhase Phase => turns?.Phase ?? TurnPhase.NotStarted;
 
+        /// <summary>바깥 창(확인 창 등)이 떠 있는 동안 입력을 막는다.</summary>
+        public bool InputBlocked { get; set; }
+
         private bool InputLocked =>
+            InputBlocked ||
             turns == null ||
             turns.Phase != TurnPhase.Player ||
             state.Outcome != BattleOutcome.Ongoing ||

@@ -191,7 +191,7 @@ namespace TBR.Tests
 
             for (int seed = 0; seed < 20; seed++)
             {
-                List<RewardCard> offer = CardOffer.Draw(pool, new Random(seed));
+                List<RewardCard> offer = CardOffer.Draw(pool, new GameRandom(seed));
                 Assert.AreEqual(3, offer.Count);
                 Assert.IsFalse(offer[0].IsSafe);
                 Assert.IsFalse(offer[1].IsSafe);
@@ -208,8 +208,8 @@ namespace TBR.Tests
                 .Append(Card("안전", RunEffect.HealAll(1)))
                 .ToList();
 
-            var a = CardOffer.Draw(pool, new Random(42)).Select(c => c.Name).ToList();
-            var b = CardOffer.Draw(pool, new Random(42)).Select(c => c.Name).ToList();
+            var a = CardOffer.Draw(pool, new GameRandom(42)).Select(c => c.Name).ToList();
+            var b = CardOffer.Draw(pool, new GameRandom(42)).Select(c => c.Name).ToList();
 
             CollectionAssert.AreEqual(a, b);
         }
