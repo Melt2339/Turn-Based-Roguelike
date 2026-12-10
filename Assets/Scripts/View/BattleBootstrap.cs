@@ -109,7 +109,7 @@ namespace TBR.View
             battle.BattleEnded += OnBattleEnded;
 
             hud.SetBattleButtonsVisible(true);
-            hud.SetHint("아군 클릭: 선택 · 파란 칸: 이동 · 빨간/보라 칸: 공격 (마우스를 올리면 결과 미리보기) · A: 이동/공격 전환 · 우클릭: 해제 · 주황 칸: 적의 다음 공격");
+            hud.SetHint("아군 클릭: 선택 · 파란 칸: 이동 · 빨간/보라 칸: 바로 공격 (마우스를 올리면 결과 미리보기) · 주황 칸: 적의 다음 공격\nA: 보기 전환 (함께 / 이동만 / 공격만) · 우클릭: 선택 해제 · 아군을 일부러 공격할 때는 A로 '공격만'");
 
             // 적이 먼저 첫 공격을 예고한 상태로 플레이어 턴 시작
             EnemyTurn.PlanOpening(battle);

@@ -16,11 +16,13 @@ namespace TBR.View.Battle
     /// <summary>
     /// 플레이어 입력을 Logic 명령으로 바꾸는 역할. 판정은 전부 Logic(BattleState)이 한다.
     ///
-    /// 조작 (UI 버튼은 이후 단계에서 추가)
-    ///   아군 클릭: 선택 (이동 가능하면 이동 모드, 이미 이동했으면 공격 모드)
-    ///   파란 칸 클릭: 이동 → 공격할 수 있으면 자동으로 공격 모드
-    ///   빨간 칸 클릭: 공격 (보라색 칸은 아군도 피해를 입는 공격. 마우스를 올리면 결과 미리보기)
-    ///   A: 이동 모드 ↔ 공격 모드 전환
+    /// 조작
+    ///   아군 클릭: 선택. 이동할 칸(파랑)과 공격할 칸(빨강/보라)을 함께 보여준다
+    ///   파란 칸 클릭: 이동 → 공격할 수 있으면 공격 칸만 남는다
+    ///   빨간 칸 클릭: 그 자리에서 바로 공격 (보라색은 아군도 피해를 입는 공격. 마우스를 올리면 결과 미리보기)
+    ///   A: 보기 전환 — 함께 보기 → 이동 칸만 → 공격 칸만
+    ///      (공격 칸에 가려진 이동 칸으로 가거나, 행동이 남은 아군을 일부러 공격할 때)
+    ///   함께 보기에서 행동이 남은 아군을 클릭하면 공격하지 않고 그 아군을 선택한다 (실수로 아군을 치는 것 방지)
     ///   Z: 가장 최근 이동 되돌리기 (공격하면 그 전 이동은 확정되어 되돌릴 수 없음)
     ///   우클릭: 선택 해제 / Space: 턴 종료
     /// 주황색 칸은 적이 다음 턴에 공격할 곳이다.
@@ -30,9 +32,19 @@ namespace TBR.View.Battle
         private enum Mode
         {
             None,
+
+            /// <summary>이동 칸만 표시 (A키로 전환했거나 공격할 수 없는 유닛).</summary>
             Move,
-            Attack
+
+            /// <summary>공격 칸만 표시 (이미 이동한 유닛, 또는 A키로 전환). 아군 칸을 클릭해도 공격한다.</summary>
+            Attack,
+
+            /// <summary>이동 칸과 공격 칸을 함께 표시 (기본). 겹치는 칸은 공격이 우선.</summary>
+            Both
         }
+
+        private static bool ShowsMove(Mode m) => m == Mode.Move || m == Mode.Both;
+        private static bool ShowsAttack(Mode m) => m == Mode.Attack || m == Mode.Both;
 
         [SerializeField] private GridView gridView;
         [SerializeField] private UnitsView unitsView;
@@ -149,8 +161,8 @@ namespace TBR.View.Battle
 
             if (selectedUnit != null)
             {
-                // 공격
-                if (mode == Mode.Attack && attackTargets.Contains(pos))
+                // 공격 (겹치는 칸은 공격이 우선: 화면에 보이는 색대로 동작한다)
+                if (!ClickSelectsAlly(pos) && ShowsAttack(mode) && attackTargets.Contains(pos))
                 {
                     Unit attacker = selectedUnit;
                     Deselect();
@@ -159,7 +171,7 @@ namespace TBR.View.Battle
                 }
 
                 // 이동 → 공격할 수 있으면 곧바로 공격 모드
-                if (mode == Mode.Move && state.GetUnitAt(pos) == null && moveRange.CanReach(pos))
+                if (ShowsMove(mode) && state.GetUnitAt(pos) == null && moveRange.CanReach(pos))
                 {
                     Unit mover = selectedUnit;
                     Deselect();
@@ -174,7 +186,7 @@ namespace TBR.View.Battle
             Unit clicked = state.GetUnitAt(pos);
             if (clicked != null && clicked.Team == Team.Player && (state.CanMove(clicked) || state.CanAct(clicked)))
             {
-                SelectUnit(clicked, state.CanMove(clicked) ? Mode.Move : Mode.Attack);
+                SelectUnit(clicked, DefaultMode(clicked));
                 return;
             }
 
@@ -201,17 +213,42 @@ namespace TBR.View.Battle
 
             Deselect();
             if (history.Undo(state) is MoveCommand move && state.CanMove(move.Unit))
-                SelectUnit(move.Unit, Mode.Move);
+                SelectUnit(move.Unit, DefaultMode(move.Unit));
         }
 
+        /// <summary>함께 보기에서 행동이 남은 다른 아군 칸은 공격 대신 그 아군을 선택한다.</summary>
+        private bool ClickSelectsAlly(GridPos pos)
+        {
+            if (mode != Mode.Both) return false;
+            Unit occupant = state.GetUnitAt(pos);
+            return occupant != null && occupant != selectedUnit &&
+                   occupant.Team == Team.Player &&
+                   (state.CanMove(occupant) || state.CanAct(occupant));
+        }
+
+        private Mode DefaultMode(Unit unit)
+        {
+            bool canMove = state.CanMove(unit);
+            bool canAct = state.CanAct(unit);
+            if (canMove && canAct) return Mode.Both;
+            return canMove ? Mode.Move : Mode.Attack;
+        }
+
+        /// <summary>
+        /// A키: 함께 보기 → 이동 칸만 → 공격 칸만 → 함께 보기.
+        /// 이동과 공격이 모두 가능한 유닛만 전환된다 (이미 이동한 유닛은 공격 칸만 볼 수 있다).
+        /// </summary>
         private void ToggleMode()
         {
             if (selectedUnit == null) return;
+            if (!state.CanMove(selectedUnit) || !state.CanAct(selectedUnit)) return;
 
-            if (mode == Mode.Move && state.CanAct(selectedUnit))
-                SelectUnit(selectedUnit, Mode.Attack);
-            else if (mode == Mode.Attack && state.CanMove(selectedUnit))
-                SelectUnit(selectedUnit, Mode.Move);
+            switch (mode)
+            {
+                case Mode.Both: SelectUnit(selectedUnit, Mode.Move); break;
+                case Mode.Move: SelectUnit(selectedUnit, Mode.Attack); break;
+                default: SelectUnit(selectedUnit, Mode.Both); break;
+            }
         }
 
         private void SelectUnit(Unit unit, Mode newMode)
@@ -222,24 +259,37 @@ namespace TBR.View.Battle
             mode = newMode;
             Highlight(unit.Pos, TileHighlight.Origin);
 
-            if (mode == Mode.Move)
+            if (ShowsMove(mode))
             {
                 moveRange = state.GetMoveRange(unit);
                 foreach (GridPos pos in moveRange.Destinations)
                     Highlight(pos, TileHighlight.MoveRange);
             }
-            else
+
+            if (ShowsAttack(mode))
             {
-                attackTargets = state.GetSkillTargets(unit);
-                foreach (GridPos pos in attackTargets)
+                attackTargets = new HashSet<GridPos>();
+                foreach (GridPos pos in state.GetSkillTargets(unit))
                 {
-                    // 아군이 맞거나 밀리는 칸은 보라색으로 구분한다
                     ActionPreview preview = state.PreviewSkill(unit, pos);
+
+                    // 함께 보기에서는 실제로 누군가 맞거나 밀리는 칸만 보여준다.
+                    // (마법사 충격파의 빈 칸 지정이 이동 칸을 잔뜩 덮어버리지 않게)
+                    if (mode == Mode.Both && (preview == null || preview.Outcomes.Count == 0))
+                        continue;
+
+                    // 함께 보기에서 행동이 남은 아군 칸은 "선택" 칸이므로 공격 색을 칠하지 않는다
+                    if (ClickSelectsAlly(pos))
+                        continue;
+
+                    attackTargets.Add(pos);
+
+                    // 아군이 맞거나 밀리는 칸은 보라색으로 구분한다 (이동 칸 위에 덮어 그린다)
                     bool hurtsAlly = preview != null && preview.AffectsTeam(Team.Player);
                     Highlight(pos, hurtsAlly ? TileHighlight.AttackAlly : TileHighlight.AttackRange);
                 }
 
-                if (attackTargets.Count == 0)
+                if (mode == Mode.Attack && attackTargets.Count == 0)
                     Debug.Log($"{unit.Name}: 공격할 수 있는 대상이 없습니다.");
             }
 
@@ -256,10 +306,11 @@ namespace TBR.View.Battle
             bool canPreview =
                 !InputLocked &&
                 selectedUnit != null &&
-                mode == Mode.Attack &&
+                ShowsAttack(mode) &&
                 pos.HasValue &&
                 attackTargets != null &&
-                attackTargets.Contains(pos.Value);
+                attackTargets.Contains(pos.Value) &&
+                !ClickSelectsAlly(pos.Value);
 
             if (canPreview)
                 attackPreview.Show(state, state.PreviewSkill(selectedUnit, pos.Value));
