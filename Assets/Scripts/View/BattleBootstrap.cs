@@ -1,65 +1,99 @@
 using System;
+using System.Collections;
+using System.Linq;
+using System.Text;
 using TBR.Logic.AI;
 using TBR.Logic.Battle;
-using TBR.Logic.Grid;
-using TBR.Logic.Units;
+using TBR.Logic.Run;
 using TBR.View.Battle;
 using TBR.View.Data;
 using TBR.View.Grid;
+using TBR.View.Run;
+using TBR.View.UI;
 using TBR.View.Units;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TBR.View
 {
     /// <summary>
-    /// 전투 씬 진입점. 기획 데이터(ScriptableObject)를 Logic 데이터로 바꿔서 전투를 만들고 View에 연결한다.
-    /// 맵은 아직 인스펙터 문자열이며, 이후 단계에서 맵 데이터 에셋으로 바뀐다.
+    /// 전투 씬 진입점. 한 판(RunState)의 현재 칸을 보고 전투를 열거나 회복소 창을 띄운다.
+    ///
+    /// 칸이 바뀔 때마다 씬을 다시 불러온다. 전투마다 화면 오브젝트를 새로 만들기 때문에
+    /// 이전 전투의 유닛·이벤트 구독이 남는 문제가 생기지 않는다. 판 정보는 RunSession(static)에 남는다.
     /// </summary>
     public class BattleBootstrap : MonoBehaviour
     {
-        [Serializable]
-        private struct UnitSpawn
-        {
-            public UnitDefinition definition;
-            public Team team;
-            public Vector2Int position;
-        }
-
         [SerializeField] private GridView gridView;
         [SerializeField] private UnitsView unitsView;
         [SerializeField] private BattleController battleController;
+        [SerializeField] private RunDefinition runDefinition;
 
-        [Tooltip("첫 줄이 맵의 가장 위쪽. '.' 바닥, '#' 벽, '_' 낭떠러지")]
-        [SerializeField] private string[] mapRows =
-        {
-            "........",
-            "..#.....",
-            "..#..__.",
-            "........",
-            "....#...",
-            ".__.....",
-            "......#.",
-            "........"
-        };
-
-        [SerializeField] private UnitSpawn[] spawns = Array.Empty<UnitSpawn>();
+        private RunState run;
+        private BattleState battle;
+        private BattleHud hud;
 
         private void Start()
         {
-            BattleState state;
+            hud = BattleHud.Create();
+            hud.EndTurnClicked += battleController.EndTurn;
+            hud.UndoClicked += battleController.UndoLastMove;
+            hud.SetBattleButtonsVisible(false);
+
+            if (runDefinition == null)
+            {
+                Debug.LogError("[BattleBootstrap] Run Definition이 비어 있습니다.", this);
+                return;
+            }
+
             try
             {
-                state = new BattleState(BattleGrid.FromRows(mapRows));
+                run = RunSession.Current ??= runDefinition.CreateRun();
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[BattleBootstrap] 판 데이터 오류: {e.Message}", this);
+                return;
+            }
 
-                for (int i = 0; i < spawns.Length; i++)
-                {
-                    UnitSpawn spawn = spawns[i];
-                    if (spawn.definition == null)
-                        throw new InvalidOperationException($"Spawns {i}번 항목에 Definition이 비어 있습니다.");
+            if (run.Outcome != RunOutcome.Ongoing)
+            {
+                ShowRunOver();
+                return;
+            }
 
-                    state.SpawnUnit(spawn.definition.ToData(), spawn.team,
-                        new GridPos(spawn.position.x, spawn.position.y));
-                }
+            switch (run.CurrentNode.Type)
+            {
+                case RunNodeType.Battle:
+                    StartBattle();
+                    break;
+                case RunNodeType.Rest:
+                    ShowRest();
+                    break;
+            }
+        }
+
+        private void Update()
+        {
+            if (hud == null || run == null) return;
+
+            hud.SetStatus(BuildStatus());
+            hud.SetButtonStates(battleController.CanEndTurn, battleController.CanUndo);
+        }
+
+        private void OnDestroy()
+        {
+            if (battle != null)
+                battle.BattleEnded -= OnBattleEnded;
+        }
+
+        // ---------- 전투 ----------
+
+        private void StartBattle()
+        {
+            try
+            {
+                battle = run.StartBattle();
             }
             catch (Exception e)
             {
@@ -67,15 +101,122 @@ namespace TBR.View
                 return;
             }
 
-            var turns = new TurnManager(state);
+            var turns = new TurnManager(battle);
 
-            gridView.Build(state.Grid);
-            unitsView.Bind(state);
-            battleController.Initialize(state, turns);
+            gridView.Build(battle.Grid);
+            unitsView.Bind(battle);
+            battleController.Initialize(battle, turns);
+            battle.BattleEnded += OnBattleEnded;
+
+            hud.SetBattleButtonsVisible(true);
+            hud.SetHint("아군 클릭: 선택 · 파란 칸: 이동 · 빨간/보라 칸: 공격 (마우스를 올리면 결과 미리보기) · A: 이동/공격 전환 · 우클릭: 해제 · 주황 칸: 적의 다음 공격");
 
             // 적이 먼저 첫 공격을 예고한 상태로 플레이어 턴 시작
-            EnemyTurn.PlanOpening(state);
+            EnemyTurn.PlanOpening(battle);
             turns.StartBattle();
+        }
+
+        private void OnBattleEnded(BattleOutcome outcome)
+        {
+            StartCoroutine(FinishBattleAfterAnimations());
+        }
+
+        private IEnumerator FinishBattleAfterAnimations()
+        {
+            // 마지막 공격 연출을 다 보여준 뒤에 결과 창을 띄운다
+            while (unitsView.IsAnimating)
+                yield return null;
+            yield return new WaitForSeconds(0.4f);
+
+            run.FinishBattle(battle);
+            hud.SetBattleButtonsVisible(false);
+            hud.SetHint("");
+
+            if (run.Outcome != RunOutcome.Ongoing)
+                ShowRunOver();
+            else
+                hud.ShowPanel("전투 승리", $"{PartySummary()}\n\n다음: {NextNodeName()}", "다음으로", ReloadScene);
+        }
+
+        // ---------- 회복소 ----------
+
+        private void ShowRest()
+        {
+            hud.ShowPanel(
+                "회복소",
+                $"아군 전원의 체력을 {RunRules.RestHeal} 회복합니다.\n쓰러진 아군도 일어납니다.\n\n{PartySummary()}",
+                "휴식하기",
+                () =>
+                {
+                    run.Rest();
+                    if (run.Outcome != RunOutcome.Ongoing)
+                        ShowRunOver();
+                    else
+                        hud.ShowPanel("휴식 완료", $"{PartySummary()}\n\n다음: {NextNodeName()}", "다음으로", ReloadScene);
+                });
+        }
+
+        // ---------- 판 종료 ----------
+
+        private void ShowRunOver()
+        {
+            hud.SetBattleButtonsVisible(false);
+
+            bool won = run.Outcome == RunOutcome.Won;
+            hud.ShowPanel(
+                won ? "모든 전투 승리!" : "패배",
+                won ? $"끝까지 살아남았습니다.\n\n{PartySummary()}" : $"전투 {run.CurrentBattleNumber}/{run.TotalBattles}에서 쓰러졌습니다.",
+                "새로 시작",
+                () =>
+                {
+                    RunSession.Current = null;
+                    ReloadScene();
+                });
+        }
+
+        private void ReloadScene()
+        {
+            SceneManager.LoadScene(gameObject.scene.name);
+        }
+
+        // ---------- 표시 문자열 ----------
+
+        private string BuildStatus()
+        {
+            var sb = new StringBuilder();
+            bool inBattle = battle != null && battle.Outcome == BattleOutcome.Ongoing;
+
+            if (run.Outcome != RunOutcome.Ongoing)
+                sb.Append("판 종료");
+            else if (run.CurrentNode.Type == RunNodeType.Rest)
+                sb.Append($"회복소  ·  칸 {run.NodeIndex + 1}/{run.Nodes.Count}");
+            else
+            {
+                sb.Append($"전투 {run.CurrentBattleNumber}/{run.TotalBattles}");
+                if (inBattle && battleController.TurnNumber > 0)
+                    sb.Append($"  ·  턴 {battleController.TurnNumber} {(battleController.Phase == TurnPhase.Enemy ? "(적 차례)" : "(내 차례)")}");
+            }
+
+            // 전투 중에는 유닛 머리 위 숫자가 실제 체력이다. 파티 체력은 전투가 끝나야 갱신된다.
+            if (!inBattle)
+            {
+                sb.Append('\n');
+                sb.Append(PartySummary());
+            }
+
+            return sb.ToString();
+        }
+
+        private string PartySummary()
+        {
+            return string.Join("   ", run.Party.Select(m => m.ToString()));
+        }
+
+        private string NextNodeName()
+        {
+            RunNode next = run.CurrentNode;
+            if (next == null) return "없음";
+            return next.Type == RunNodeType.Rest ? "회복소" : $"전투 {run.CurrentBattleNumber}/{run.TotalBattles}";
         }
     }
 }

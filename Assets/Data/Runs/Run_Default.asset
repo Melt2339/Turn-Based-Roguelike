@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d4262c7c91e4d11aea24d7a5d17667d, type: 3}
+  m_Name: Run_Default
+  m_EditorClassIdentifier: 
+  party:
+  - {fileID: 11400000, guid: 303efd8946de4648bd46f1262db8e31e, type: 2}
+  - {fileID: 11400000, guid: ed78f63ab7df49b2b2386657f82e266b, type: 2}
+  - {fileID: 11400000, guid: 8d925c1a01324f5fae41908b11fb1f5b, type: 2}
+  nodes:
+  - type: 0
+    battle: {fileID: 11400000, guid: 7c894c90ea404b52b6da50b2dd02c15a, type: 2}
+  - type: 0
+    battle: {fileID: 11400000, guid: 74f91d75bda441f2a09c47337b9685e8, type: 2}
+  - type: 1
+    battle: {fileID: 0}
+  - type: 0
+    battle: {fileID: 11400000, guid: 662da703cc154fe9aa6521be3964afa2, type: 2}

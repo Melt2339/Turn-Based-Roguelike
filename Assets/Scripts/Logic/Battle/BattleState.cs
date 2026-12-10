@@ -50,7 +50,8 @@ namespace TBR.Logic.Battle
             Grid = grid ?? throw new ArgumentNullException(nameof(grid));
         }
 
-        public Unit SpawnUnit(UnitData data, Team team, GridPos pos)
+        /// <param name="hp">시작 체력. 비우면 최대 체력. (한 판 동안 이어지는 아군 체력용)</param>
+        public Unit SpawnUnit(UnitData data, Team team, GridPos pos, int? hp = null)
         {
             if (data == null)
                 throw new ArgumentNullException(nameof(data));
@@ -61,7 +62,12 @@ namespace TBR.Logic.Battle
             if (occupancy.ContainsKey(pos))
                 throw new InvalidOperationException($"{data.Name}: {pos}에 이미 유닛이 있습니다.");
 
+            if (hp.HasValue && (hp.Value <= 0 || hp.Value > data.MaxHp))
+                throw new ArgumentOutOfRangeException(nameof(hp), $"{data.Name}: 시작 체력은 1~{data.MaxHp}이어야 합니다.");
+
             var unit = new Unit(nextUnitId++, data, team, pos);
+            if (hp.HasValue)
+                unit.Hp = hp.Value;
             units.Add(unit);
             occupancy[pos] = unit;
             UnitAdded?.Invoke(unit);

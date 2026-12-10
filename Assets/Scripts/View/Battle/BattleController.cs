@@ -53,6 +53,15 @@ namespace TBR.View.Battle
         private HashSet<GridPos> attackTargets;
         private bool intentsDirty = true;
 
+        /// <summary>지금 턴 종료 버튼을 눌러도 되는가 (UI용).</summary>
+        public bool CanEndTurn => !InputLocked;
+
+        /// <summary>지금 되돌릴 이동이 있는가 (UI용).</summary>
+        public bool CanUndo => !InputLocked && history.CanUndo;
+
+        public int TurnNumber => turns?.TurnNumber ?? 0;
+        public TurnPhase Phase => turns?.Phase ?? TurnPhase.NotStarted;
+
         private bool InputLocked =>
             turns == null ||
             turns.Phase != TurnPhase.Player ||
@@ -118,8 +127,7 @@ namespace TBR.View.Battle
 
             if (keyboard.spaceKey.wasPressedThisFrame)
             {
-                Deselect();
-                turns.EndPlayerTurn();
+                EndTurn();
             }
             else if (keyboard.aKey.wasPressedThisFrame)
             {
@@ -173,9 +181,18 @@ namespace TBR.View.Battle
             Deselect();
         }
 
-        /// <summary>가장 최근 이동을 되돌리고, 그 유닛을 다시 이동 모드로 선택한다.</summary>
-        private void UndoLastMove()
+        /// <summary>플레이어 턴을 끝낸다. 키보드(Space)와 화면 버튼이 함께 쓴다.</summary>
+        public void EndTurn()
         {
+            if (InputLocked) return;
+            Deselect();
+            turns.EndPlayerTurn();
+        }
+
+        /// <summary>가장 최근 이동을 되돌리고, 그 유닛을 다시 이동 모드로 선택한다. 키보드(Z)와 화면 버튼이 함께 쓴다.</summary>
+        public void UndoLastMove()
+        {
+            if (InputLocked) return;
             if (!history.CanUndo)
             {
                 Debug.Log("되돌릴 이동이 없습니다. (공격 후에는 그 전 이동이 확정됩니다)");

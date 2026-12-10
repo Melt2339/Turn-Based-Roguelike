@@ -2,6 +2,7 @@ using System;
 using TBR.Logic.Grid;
 using TBR.View.Units;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace TBR.View.Grid
@@ -43,6 +44,13 @@ namespace TBR.View.Grid
             Mouse mouse = Mouse.current;
             if (mouse == null || targetCamera == null)
                 return;
+
+            // 마우스가 UI(버튼, 안내 창) 위에 있으면 격자를 가리키지도, 클릭하지도 않는다
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            {
+                SetHovered(null);
+                return;
+            }
 
             SetHovered(RaycastTile(mouse.position.ReadValue()));
 

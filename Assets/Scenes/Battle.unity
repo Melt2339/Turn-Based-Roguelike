@@ -552,31 +552,7 @@ MonoBehaviour:
   gridView: {fileID: 414344409}
   unitsView: {fileID: 1559880714}
   battleController: {fileID: 1487372966}
-  mapRows:
-  - ........
-  - ..#.....
-  - ..#..__.
-  - ........
-  - ....#...
-  - .__.....
-  - ......#.
-  - ........
-  spawns:
-  - definition: {fileID: 11400000, guid: 303efd8946de4648bd46f1262db8e31e, type: 2}
-    team: 0
-    position: {x: 1, y: 0}
-  - definition: {fileID: 11400000, guid: ed78f63ab7df49b2b2386657f82e266b, type: 2}
-    team: 0
-    position: {x: 3, y: 0}
-  - definition: {fileID: 11400000, guid: 8d925c1a01324f5fae41908b11fb1f5b, type: 2}
-    team: 0
-    position: {x: 5, y: 0}
-  - definition: {fileID: 11400000, guid: 1a76dbf2675446f1aa62f3aebf6cde1e, type: 2}
-    team: 1
-    position: {x: 4, y: 6}
-  - definition: {fileID: 11400000, guid: 6e8b8aa0d05246f19d56c5044393174f, type: 2}
-    team: 1
-    position: {x: 6, y: 7}
+  runDefinition: {fileID: 11400000, guid: fc870792a86544799e12d2d4a58a78a6, type: 2}
 --- !u!4 &1487372965
 Transform:
   m_ObjectHideFlags: 0

@@ -3,7 +3,8 @@
     "rootNamespace": "TBR.View",
     "references": [
         "TBR.Logic",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
