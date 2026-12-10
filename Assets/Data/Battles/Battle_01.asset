@@ -30,3 +30,12 @@ MonoBehaviour:
     position: {x: 4, y: 6}
   - definition: {fileID: 11400000, guid: 6e8b8aa0d05246f19d56c5044393174f, type: 2}
     position: {x: 6, y: 7}
+  objective: 0
+  surviveTurns: 4
+  goalTiles: []
+  vip: {fileID: 0}
+  vipStart: {x: 0, y: 0}
+  buildings:
+  - {x: 1, y: 3}
+  - {x: 6, y: 3}
+  reinforcements: []

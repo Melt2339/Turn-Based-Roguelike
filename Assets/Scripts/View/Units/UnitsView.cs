@@ -24,6 +24,7 @@ namespace TBR.View.Units
         private readonly Queue<IEnumerator> playQueue = new Queue<IEnumerator>();
         private BattleState state;
         private bool playing;
+        private bool initialUnitsCreated;
 
         /// <summary>연출이 진행 중이거나 대기 중이면 true. 그동안 입력을 막는다.</summary>
         public bool IsAnimating => playing || playQueue.Count > 0;
@@ -33,13 +34,16 @@ namespace TBR.View.Units
             Unbind();
             state = battleState;
 
+            initialUnitsCreated = false;
             foreach (Unit unit in state.Units)
                 CreateView(unit);
+            initialUnitsCreated = true;
 
             state.UnitAdded += CreateView;
             state.UnitMoved += OnUnitMoved;
             state.UnitMoveUndone += OnUnitMoveUndone;
             state.SkillUsed += OnSkillUsed;
+            state.EnvironmentResolved += OnEnvironmentResolved;
         }
 
         private void OnDestroy()
@@ -54,6 +58,7 @@ namespace TBR.View.Units
             state.UnitMoved -= OnUnitMoved;
             state.UnitMoveUndone -= OnUnitMoveUndone;
             state.SkillUsed -= OnSkillUsed;
+            state.EnvironmentResolved -= OnEnvironmentResolved;
             state = null;
         }
 
@@ -81,6 +86,26 @@ namespace TBR.View.Units
             UnitView view = Instantiate(unitPrefab, transform);
             view.Setup(unit, ToWorld(unit.Pos));
             views[unit.Id] = view;
+
+            // 전투 중 등장(증원)은 앞선 연출이 끝난 뒤에 보이게 한다
+            if (initialUnitsCreated)
+            {
+                view.SetVisible(false);
+                Enqueue(Reveal(view));
+            }
+        }
+
+        private IEnumerator Reveal(UnitView view)
+        {
+            if (view == null) yield break;
+            view.SetVisible(true);
+            yield return view.HitFlash(view.Model.Hp);
+        }
+
+        private void OnEnvironmentResolved(IReadOnlyList<CombatEvent> events)
+        {
+            Enqueue(PlayEvents(events));
+            Enqueue(RefreshRoutine());
         }
 
         private void OnUnitMoved(Unit unit, IReadOnlyList<GridPos> path)
@@ -116,7 +141,12 @@ namespace TBR.View.Units
             if (views.TryGetValue(result.Attacker.Id, out UnitView attacker))
                 yield return attacker.Lunge(ToWorld(result.Target));
 
-            foreach (CombatEvent e in result.Events)
+            yield return PlayEvents(result.Events);
+        }
+
+        private IEnumerator PlayEvents(IReadOnlyList<CombatEvent> events)
+        {
+            foreach (CombatEvent e in events)
             {
                 if (!views.TryGetValue(e.Unit.Id, out UnitView view))
                     continue;

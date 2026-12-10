@@ -59,6 +59,8 @@ namespace TBR.View.Data
                     if (e.enemy == null)
                         throw new InvalidOperationException($"{name}: 추가할 적(Enemy)이 비어 있습니다.");
                     return RunEffect.ExtraEnemy(e.enemy.ToData(), e.amount);
+                case EffectType.DefenseDelta:
+                    return RunEffect.Defense(e.amount);
                 default:
                     throw new InvalidOperationException($"{name}: 알 수 없는 효과 {e.type}");
             }

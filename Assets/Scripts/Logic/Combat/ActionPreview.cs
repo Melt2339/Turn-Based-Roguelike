@@ -50,6 +50,15 @@ namespace TBR.Logic.Combat
             this.outcomes = outcomes;
         }
 
+        /// <summary>플레이어 쪽(아군·중요 인물·건물)이 피해를 입거나 밀리거나 죽으면 true. 보라색 경고에 쓴다.</summary>
+        public bool AffectsFriendly()
+        {
+            foreach (UnitOutcome outcome in outcomes.Values)
+                if (outcome.Team != Team.Enemy && (outcome.Damaged || outcome.Moved || outcome.Died))
+                    return true;
+            return false;
+        }
+
         /// <summary>해당 팀 유닛이 피해를 입거나 밀리거나 죽으면 true.</summary>
         public bool AffectsTeam(Team team)
         {

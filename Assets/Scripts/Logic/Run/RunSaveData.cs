@@ -12,7 +12,7 @@ namespace TBR.Logic.Run
     public class RunSaveData
     {
         /// <summary>저장 형식이 바뀌면 올린다. 다른 버전의 저장은 불러오지 않는다.</summary>
-        public const int CurrentVersion = 2; // 2: 6-4 수치 개편 (체력 스케일이 달라 이전 저장은 버린다)
+        public const int CurrentVersion = 3; // 2: 6-4a 수치 개편, 3: 방어선 추가
 
         public int version = CurrentVersion;
 
@@ -23,6 +23,7 @@ namespace TBR.Logic.Run
         public int outcome;
         public uint rngState;
         public int restHealBonus;
+        public int defense = RunRules.StartDefense;
 
         public int[] partyHp = Array.Empty<int>();
         public ModifierSave[] modifiers = Array.Empty<ModifierSave>();
@@ -54,6 +55,9 @@ namespace TBR.Logic.Run
         public bool won;
         public int turns;
         public int enemyCount;
+        public string objective = "";
+        public int defenseBefore;
+        public int defenseAfter;
         public int[] partyHpBefore = Array.Empty<int>();
         public int[] partyHpAfter = Array.Empty<int>();
     }
@@ -70,5 +74,6 @@ namespace TBR.Logic.Run
         public string[] chosenCards = Array.Empty<string>();
         public BattleRecord[] battles = Array.Empty<BattleRecord>();
         public int[] finalPartyHp = Array.Empty<int>();
+        public int finalDefense;
     }
 }

@@ -34,6 +34,7 @@ namespace TBR.Logic.Run
         private int restHealBonus;
         private BattleState activeBattle;
         private int[] hpBeforeBattle;
+        private int defenseBeforeBattle;
 
         public IReadOnlyList<PartyMember> Party => party;
         public IReadOnlyList<RunNode> Nodes => nodes;
@@ -53,6 +54,9 @@ namespace TBR.Logic.Run
 
         /// <summary>회복소에서 실제로 회복하는 양 (카드 효과 반영).</summary>
         public int RestHealAmount => Math.Max(0, RunRules.RestHeal + restHealBonus);
+
+        /// <summary>방어선. 건물이 맞을 때마다 깎이고 전투에서 전투로 이어진다. 0이 되면 판 패배.</summary>
+        public int Defense { get; private set; } = RunRules.StartDefense;
 
         /// <summary>다음 전투에 추가될 적 (지연 대가).</summary>
         public IReadOnlyList<UnitData> PendingExtraEnemies => pendingExtraEnemies;
@@ -97,8 +101,11 @@ namespace TBR.Logic.Run
                 throw new InvalidOperationException($"아군 시작 위치가 {setup.PlayerStarts.Count}곳뿐인데 아군은 {party.Count}명입니다.");
 
             var state = new BattleState(BattleGrid.FromRows(setup.MapRows.ToArray()));
+            state.SetObjective(setup.Objective);
+            state.SetDefense(Defense);
             membersByUnitId.Clear();
             hpBeforeBattle = party.Select(m => m.Hp).ToArray();
+            defenseBeforeBattle = Defense;
 
             for (int i = 0; i < party.Count; i++)
             {
@@ -107,6 +114,13 @@ namespace TBR.Logic.Run
                 Unit unit = state.SpawnUnit(member.Data, Team.Player, setup.PlayerStarts[i], hp);
                 membersByUnitId[unit.Id] = member;
             }
+
+            foreach (GridPos building in setup.Buildings)
+                state.SpawnUnit(RunRules.Building, Team.Neutral, building);
+
+            // 중요 인물은 파티가 아니므로 카드 효과(아군 강화)를 받지 않고, 체력도 다음 전투로 이어지지 않는다
+            if (setup.Vip != null)
+                state.SpawnUnit(setup.Vip.Data, Team.Player, setup.Vip.Pos);
 
             // 적에게도 카드 대가(적 강화)가 적용된다
             foreach (UnitPlacement enemy in setup.Enemies)
@@ -120,6 +134,9 @@ namespace TBR.Logic.Run
                     state.SpawnUnit(StatCalculator.Apply(extra, Team.Enemy, modifiers), Team.Enemy, spot.Value);
             }
             pendingExtraEnemies.Clear();
+
+            foreach (Reinforcement r in setup.Reinforcements)
+                state.AddReinforcement(new Reinforcement(r.Turn, StatCalculator.Apply(r.Data, Team.Enemy, modifiers), r.Pos));
 
             activeBattle = state;
             return state;
@@ -136,6 +153,8 @@ namespace TBR.Logic.Run
 
             foreach (KeyValuePair<int, PartyMember> pair in membersByUnitId)
                 pair.Value.Hp = Math.Max(0, battle.FindUnit(pair.Key).Hp);
+            if (battle.Defense.HasValue)
+                Defense = battle.Defense.Value;
 
             records.Add(new BattleRecord
             {
@@ -143,6 +162,9 @@ namespace TBR.Logic.Run
                 won = battle.Outcome == BattleOutcome.PlayerWon,
                 turns = turns,
                 enemyCount = battle.Units.Count(u => u.Team == Team.Enemy),
+                objective = battle.Objective.Type.ToString(),
+                defenseBefore = defenseBeforeBattle,
+                defenseAfter = Defense,
                 partyHpBefore = hpBeforeBattle ?? Array.Empty<int>(),
                 partyHpAfter = party.Select(m => m.Hp).ToArray()
             });
@@ -204,6 +226,10 @@ namespace TBR.Logic.Run
                 case EffectType.ExtraEnemyNextBattle:
                     for (int i = 0; i < effect.Amount; i++)
                         pendingExtraEnemies.Add(effect.Enemy);
+                    break;
+
+                case EffectType.DefenseDelta:
+                    Defense = Math.Max(1, Math.Min(RunRules.MaxDefense, Defense + effect.Amount));
                     break;
             }
         }
@@ -278,6 +304,7 @@ namespace TBR.Logic.Run
                 outcome = (int)Outcome,
                 rngState = rng.State,
                 restHealBonus = restHealBonus,
+                defense = Defense,
                 partyHp = party.Select(m => m.Hp).ToArray(),
                 modifiers = modifiers.Select(m => new ModifierSave
                 {
@@ -316,6 +343,9 @@ namespace TBR.Logic.Run
             run.Outcome = (RunOutcome)save.outcome;
             run.rng = GameRandom.FromState(save.rngState);
             run.restHealBonus = save.restHealBonus;
+            if (save.defense < 0 || save.defense > RunRules.MaxDefense)
+                throw new InvalidOperationException($"저장된 방어선 {save.defense}이(가) 범위를 벗어났습니다.");
+            run.Defense = save.defense;
 
             foreach (ModifierSave m in save.modifiers ?? Array.Empty<ModifierSave>())
                 run.modifiers.Add(new StatModifier((Team)m.team,
@@ -353,7 +383,8 @@ namespace TBR.Logic.Run
                 totalBattles = TotalBattles,
                 chosenCards = ChosenCards.Select(c => c.Name).ToArray(),
                 battles = records.ToArray(),
-                finalPartyHp = party.Select(m => m.Hp).ToArray()
+                finalPartyHp = party.Select(m => m.Hp).ToArray(),
+                finalDefense = Defense
             };
         }
 

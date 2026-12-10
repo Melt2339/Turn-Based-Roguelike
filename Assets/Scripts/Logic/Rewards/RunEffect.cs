@@ -15,7 +15,10 @@ namespace TBR.Logic.Rewards
         RestHealDelta,
 
         /// <summary>다음 전투 한 번에만 적 추가 (지연 대가).</summary>
-        ExtraEnemyNextBattle
+        ExtraEnemyNextBattle,
+
+        /// <summary>방어선 증감 (대가로 깎여도 1 밑으로는 내려가지 않는다: 카드를 골라서 바로 지는 일은 없다).</summary>
+        DefenseDelta
     }
 
     /// <summary>카드 하나에 붙는 효과 하나. 이득과 대가 모두 이 형태로 표현한다.</summary>
@@ -45,6 +48,10 @@ namespace TBR.Logic.Rewards
             delta != 0 ? new RunEffect(EffectType.RestHealDelta, null, delta, null)
                        : throw new ArgumentOutOfRangeException(nameof(delta));
 
+        public static RunEffect Defense(int delta) =>
+            delta != 0 ? new RunEffect(EffectType.DefenseDelta, null, delta, null)
+                       : throw new ArgumentOutOfRangeException(nameof(delta));
+
         public static RunEffect ExtraEnemy(UnitData enemy, int count) =>
             count > 0 ? new RunEffect(EffectType.ExtraEnemyNextBattle, null, count, enemy ?? throw new ArgumentNullException(nameof(enemy)))
                       : throw new ArgumentOutOfRangeException(nameof(count));
@@ -66,6 +73,8 @@ namespace TBR.Logic.Rewards
                     return $"회복소 회복량 {Signed(Amount)}";
                 case EffectType.ExtraEnemyNextBattle:
                     return $"다음 전투에 {Enemy.Name} {Amount}마리 추가";
+                case EffectType.DefenseDelta:
+                    return $"방어선 {Signed(Amount)}";
                 default:
                     return Type.ToString();
             }

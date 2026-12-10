@@ -125,7 +125,9 @@ namespace TBR.View
             battle.BattleEnded += OnBattleEnded;
 
             hud.SetBattleButtonsVisible(true);
-            hud.SetHint("아군 클릭: 선택 · 파란 칸: 이동 · 빨간/보라 칸: 바로 공격 (마우스를 올리면 결과 미리보기) · 주황 칸: 적의 다음 공격\nA: 보기 전환 (함께 / 이동만 / 공격만) · 우클릭: 선택 해제 · 아군을 일부러 공격할 때는 A로 '공격만'");
+            hud.SetHint("아군 클릭: 선택 · 파란 칸: 이동 · 빨간/보라 칸: 바로 공격 (마우스를 올리면 결과 미리보기) · 주황 칸: 적의 다음 공격\n" +
+                        "회색 상자: 건물 (맞으면 방어선 -1, 0이면 패배) · 자주 칸: 이번 턴 끝에 적 증원 (서 있으면 막고 피해) · 초록 칸: 중요 인물 목표\n" +
+                        "A: 보기 전환 (함께 / 이동만 / 공격만) · 우클릭: 선택 해제 · 아군을 일부러 공격할 때는 A로 '공격만'");
 
             // 적이 먼저 첫 공격을 예고한 상태로 플레이어 턴 시작
             EnemyTurn.PlanOpening(battle);
@@ -261,7 +263,7 @@ namespace TBR.View
             bool won = run.Outcome == RunOutcome.Won;
             hud.ShowPanel(
                 won ? "모든 전투 승리!" : "패배",
-                won ? $"끝까지 살아남았습니다.\n\n{PartySummary()}" : $"전투 {run.CurrentBattleNumber}/{run.TotalBattles}에서 쓰러졌습니다.",
+                won ? $"끝까지 살아남았습니다.\n\n{PartySummary()}" : LossReason(),
                 "새로 시작",
                 () =>
                 {
@@ -325,6 +327,7 @@ namespace TBR.View
             // 전투 중에는 유닛 머리 위 숫자가 실제 체력이다. 파티 체력은 전투가 끝나야 갱신된다.
             if (inBattle)
             {
+                sb.Append('\n').Append(ObjectiveLine());
                 string modeLabel = battleController.ModeLabel;
                 if (modeLabel.Length > 0)
                     sb.Append('\n').Append(modeLabel);
@@ -343,7 +346,28 @@ namespace TBR.View
 
         private string PartySummary()
         {
-            return string.Join("   ", run.Party.Select(m => m.ToString()));
+            return string.Join("   ", run.Party.Select(m => m.ToString())) + $"   방어선 {run.Defense}/{RunRules.MaxDefense}";
+        }
+
+        private string LossReason()
+        {
+            string where = $"전투 {run.CurrentBattleNumber}/{run.TotalBattles}";
+            if (run.Defense <= 0)
+                return $"{where}에서 방어선이 무너졌습니다.";
+            if (battle != null && battle.Units.Any(u => u.Data.IsVip && !u.IsAlive))
+                return $"{where}에서 중요 인물을 지키지 못했습니다.";
+            return $"{where}에서 쓰러졌습니다.";
+        }
+
+        /// <summary>전투 중 왼쪽 위: 목표와 방어선.</summary>
+        private string ObjectiveLine()
+        {
+            BattleObjective objective = battle.Objective;
+            string goal = objective.Type == ObjectiveType.Survive
+                ? $"목표: {objective.SurviveTurns}턴 버티기 (지금 {Math.Max(1, battle.Turn)}턴째)"
+                : $"목표: {objective.Describe()}";
+            string defense = battle.Defense.HasValue ? $"   ·   방어선 {battle.Defense.Value}/{RunRules.MaxDefense}" : "";
+            return goal + defense;
         }
 
         /// <summary>지금까지 고른 카드와 다음 전투에 추가될 적.</summary>

@@ -19,6 +19,8 @@ namespace TBR.View.Grid
         [SerializeField] private Color attackAllyTint = new Color(0.65f, 0.3f, 0.95f);
         [SerializeField] private Color dangerTint = new Color(1f, 0.55f, 0.1f);
         [SerializeField] private Color previewMarkTint = new Color(0.2f, 1f, 0.9f);
+        [SerializeField] private Color goalTint = new Color(0.3f, 0.9f, 0.4f);
+        [SerializeField] private Color spawnTint = new Color(0.55f, 0.1f, 0.5f);
 
         private MaterialPropertyBlock block;
         private Color baseColor;
@@ -27,6 +29,8 @@ namespace TBR.View.Grid
         private TileHighlight highlight;
         private bool danger;
         private bool previewMark;
+        private bool goal;
+        private bool spawnWarning;
 
         public GridPos Pos { get; private set; }
 
@@ -86,12 +90,32 @@ namespace TBR.View.Grid
             ApplyColor();
         }
 
-        // 우선순위: 선택 > 호버 > 미리보기 > 강조 > 위험 > 기본
+        /// <summary>호위 전투에서 중요 인물이 도착해야 하는 칸.</summary>
+        public void SetGoal(bool value)
+        {
+            if (goal == value) return;
+            goal = value;
+            ApplyColor();
+        }
+
+        /// <summary>이번 적 턴이 끝날 때 증원이 나타날 칸.</summary>
+        public void SetSpawnWarning(bool value)
+        {
+            if (spawnWarning == value) return;
+            spawnWarning = value;
+            ApplyColor();
+        }
+
+        // 우선순위: 선택 > 호버 > 미리보기 > 강조 > 위험 > 증원 > 목표 > 기본
         private void ApplyColor()
         {
             if (targetRenderer == null) return;
 
             Color color = baseColor;
+            if (goal)
+                color = Color.Lerp(color, goalTint, 0.55f);
+            if (spawnWarning)
+                color = Color.Lerp(color, spawnTint, 0.6f);
             if (danger)
                 color = Color.Lerp(color, dangerTint, 0.6f);
             switch (highlight)

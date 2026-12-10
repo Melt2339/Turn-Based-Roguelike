@@ -10,7 +10,8 @@ namespace TBR.Logic.Combat
     /// 스킬 효과를 계산해서 BattleState에 반영하고, 일어난 일을 순서대로 기록한다.
     /// 밀어내기 규칙:
     ///   빈 바닥 → 이동 / 벽·맵 끝 → 제자리, 충돌 피해 / 다른 유닛 → 둘 다 제자리, 둘 다 충돌 피해 / 낭떠러지 → 즉사
-    /// 피해로 죽은 유닛은 밀려나지 않는다.
+    /// 피해로 죽은 유닛은 밀려나지 않는다. 건물은 밀리지 않는다 (부딪혀 오는 유닛과는 둘 다 충돌 피해).
+    /// 건물 피해 규칙(한 번에 1, 방어선 감소)은 BattleState.ApplyDamage가 처리한다.
     /// </summary>
     internal static class CombatResolver
     {
@@ -66,6 +67,9 @@ namespace TBR.Logic.Combat
 
         public static void Push(BattleState state, Unit unit, GridPos dir, List<CombatEvent> log)
         {
+            if (unit.Data.IsBuilding)
+                return;
+
             GridPos from = unit.Pos;
             GridPos to = from + dir;
 

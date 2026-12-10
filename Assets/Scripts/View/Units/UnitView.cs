@@ -16,6 +16,8 @@ namespace TBR.View.Units
         [SerializeField] private Renderer targetRenderer;
         [SerializeField] private Color playerColor = new Color(0.25f, 0.55f, 1f);
         [SerializeField] private Color enemyColor = new Color(0.9f, 0.3f, 0.25f);
+        [SerializeField] private Color buildingColor = new Color(0.62f, 0.62f, 0.66f);
+        [SerializeField] private Color vipColor = new Color(1f, 0.8f, 0.25f);
         [SerializeField, Range(0f, 1f)] private float exhaustedDarken = 0.5f;
 
         [Header("연출 속도")]
@@ -27,6 +29,7 @@ namespace TBR.View.Units
         [SerializeField] private float labelHeight = 1.0f;
         [SerializeField] private float labelSize = 0.08f;
 
+        private static Mesh cubeMesh;
         private MaterialPropertyBlock block;
         private bool exhausted;
         private bool flashing;
@@ -60,8 +63,44 @@ namespace TBR.View.Units
             Model = unit;
             name = $"Unit {unit.Name}#{unit.Id}";
             transform.position = worldPos;
+            if (unit.Data.IsBuilding)
+                MakeBuildingShape();
             SetHpText(unit.Hp);
             ApplyColor();
+        }
+
+        /// <summary>건물은 캡슐 대신 상자 모양 (임시 표시, 7단계에서 모델로 교체).</summary>
+        private void MakeBuildingShape()
+        {
+            if (targetRenderer == null) return;
+            var meshFilter = targetRenderer.GetComponent<MeshFilter>();
+            if (meshFilter == null) return;
+
+            if (cubeMesh == null)
+            {
+                // 기본 큐브 메시를 얻는 가장 확실한 방법: 임시로 만들고 메시만 가져온다
+                GameObject temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                cubeMesh = temp.GetComponent<MeshFilter>().sharedMesh;
+                Destroy(temp);
+            }
+            meshFilter.sharedMesh = cubeMesh;
+            // 캡슐(폭 1, 높이 2)과 같은 높이가 되도록 세로를 2배로, 조금 넓게
+            Transform shape = targetRenderer.transform;
+            shape.localScale = Vector3.Scale(shape.localScale, new Vector3(1.4f, 2f, 1.4f));
+            var capsule = targetRenderer.GetComponent<CapsuleCollider>();
+            if (capsule != null)
+            {
+                capsule.enabled = false;
+                targetRenderer.gameObject.AddComponent<BoxCollider>();
+            }
+        }
+
+        /// <summary>전투 중에 나타나는 유닛(증원)은 연출 순서가 올 때까지 숨겨 둔다.</summary>
+        public void SetVisible(bool visible)
+        {
+            gameObject.SetActive(visible);
+            if (hpLabel != null)
+                hpLabel.gameObject.SetActive(visible);
         }
 
         public void SetExhausted(bool value)
@@ -199,7 +238,10 @@ namespace TBR.View.Units
         {
             if (targetRenderer == null || Model == null) return;
 
-            Color color = Model.Team == Team.Player ? playerColor : enemyColor;
+            Color color;
+            if (Model.Data.IsBuilding) color = buildingColor;
+            else if (Model.Data.IsVip) color = vipColor;
+            else color = Model.Team == Team.Player ? playerColor : enemyColor;
             if (exhausted)
                 color = Color.Lerp(color, Color.black, exhaustedDarken);
             if (flashing)

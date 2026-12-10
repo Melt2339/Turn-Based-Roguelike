@@ -75,7 +75,7 @@ namespace TBR.Logic.Rewards
             // 이동력이 원래 0인 유닛(고정 포탑 등)은 수정자로 움직이게 만들지 않는다
             int finalMove = baseData.MoveRange == 0 ? 0 : Clamp(move, MinMove, MaxMove);
 
-            return new UnitData(baseData.Name, Clamp(hp, MinHp, MaxHp), finalMove, skill);
+            return new UnitData(baseData.Name, Clamp(hp, MinHp, MaxHp), finalMove, skill, baseData.Role);
         }
 
         private static int Clamp(int value, int min, int max) => Math.Max(min, Math.Min(max, value));

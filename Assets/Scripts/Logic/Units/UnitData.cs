@@ -13,7 +13,12 @@ namespace TBR.Logic.Units
         /// <summary>없으면 공격할 수 없는 유닛.</summary>
         public SkillData Skill { get; }
 
-        public UnitData(string name, int maxHp, int moveRange, SkillData skill = null)
+        public UnitRole Role { get; }
+
+        public bool IsBuilding => Role == UnitRole.Building;
+        public bool IsVip => Role == UnitRole.Vip;
+
+        public UnitData(string name, int maxHp, int moveRange, SkillData skill = null, UnitRole role = UnitRole.Normal)
         {
             if (maxHp <= 0) throw new ArgumentOutOfRangeException(nameof(maxHp));
             if (moveRange < 0) throw new ArgumentOutOfRangeException(nameof(moveRange));
@@ -22,6 +27,7 @@ namespace TBR.Logic.Units
             MaxHp = maxHp;
             MoveRange = moveRange;
             Skill = skill;
+            Role = role;
         }
     }
 }

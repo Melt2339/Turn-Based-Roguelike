@@ -319,7 +319,7 @@ namespace TBR.View.Battle
                     attackTargets.Add(pos);
 
                     // 아군이 맞거나 밀리는 칸은 보라색으로 구분한다 (이동 칸 위에 덮어 그린다)
-                    bool hurtsAlly = preview != null && preview.AffectsTeam(Team.Player);
+                    bool hurtsAlly = preview != null && preview.AffectsFriendly();
                     Highlight(pos, hurtsAlly ? TileHighlight.AttackAlly : TileHighlight.AttackRange);
                 }
 
@@ -388,6 +388,7 @@ namespace TBR.View.Battle
             history.Clear();
             movesLockedByAttack = false;
             unitsView.RefreshAll();
+            intentsDirty = true; // 증원 등장 칸 표시는 턴마다 바뀐다
 
             if (phase == TurnPhase.Enemy)
                 StartCoroutine(RunEnemyTurn());

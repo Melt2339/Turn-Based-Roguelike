@@ -11,12 +11,17 @@ namespace TBR.Logic.Battle
     /// <summary>
     /// 전투 한 판의 전체 상태(격자 + 유닛). 상태 변경은 모두 이 클래스를 통하고,
     /// 바뀔 때마다 이벤트를 발생시켜 View가 따라 그리게 한다.
+    ///
+    /// 승패
+    ///   패배: 파티(일반 아군) 전멸, 방어선 0, 중요 인물 사망 — 승리 조건보다 먼저 본다
+    ///   승리: 목표(BattleObjective)에 따라 적 전멸 / N턴 버티기 / 중요 인물 목표 칸 도착
     /// </summary>
     public sealed class BattleState
     {
         private readonly List<Unit> units = new List<Unit>();
         private readonly Dictionary<GridPos, Unit> occupancy = new Dictionary<GridPos, Unit>();
         private readonly Dictionary<int, EnemyIntent> intents = new Dictionary<int, EnemyIntent>();
+        private readonly List<Reinforcement> reinforcements = new List<Reinforcement>();
         private int nextUnitId = 1;
 
         public BattleGrid Grid { get; }
@@ -25,6 +30,20 @@ namespace TBR.Logic.Battle
         public IReadOnlyList<Unit> Units => units;
 
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.Ongoing;
+
+        public BattleObjective Objective { get; private set; } = BattleObjective.Eliminate();
+
+        /// <summary>지금 몇 번째 턴인지. TurnManager가 단계를 시작할 때 맞춰 준다. 시작 전에는 0.</summary>
+        public int Turn { get; internal set; }
+
+        /// <summary>
+        /// 방어선 (한 판 동안 이어지는 자원). 건물이 맞을 때마다 1씩 깎이고 0이 되면 패배.
+        /// null이면 이 전투에서는 따지지 않는다 (단위 테스트 등).
+        /// </summary>
+        public int? Defense { get; private set; }
+
+        /// <summary>아직 등장하지 않은 증원.</summary>
+        public IReadOnlyList<Reinforcement> PendingReinforcements => reinforcements;
 
         /// <summary>현재 예고된 적 공격. 실행 순서(유닛 Id 순)로 정렬되어 있다.</summary>
         public IReadOnlyList<EnemyIntent> Intents => intents.Values.OrderBy(i => i.Unit.Id).ToList();
@@ -44,6 +63,12 @@ namespace TBR.Logic.Battle
 
         /// <summary>예고가 추가·삭제됐을 때. (예고 칸은 유닛 위치에 따라 바뀌므로 View는 이동·공격 후에도 다시 그려야 한다.)</summary>
         public event Action IntentsChanged;
+
+        /// <summary>방어선이 바뀌었을 때 (새 값).</summary>
+        public event Action<int> DefenseChanged;
+
+        /// <summary>유닛의 행동이 아닌 일(증원이 막혀 깔림 등)로 생긴 전투 결과.</summary>
+        public event Action<IReadOnlyList<CombatEvent>> EnvironmentResolved;
 
         public BattleState(BattleGrid grid)
         {
@@ -73,6 +98,32 @@ namespace TBR.Logic.Battle
             UnitAdded?.Invoke(unit);
             return unit;
         }
+
+        // ---------- 전투 설정 (시작 전에 한 번) ----------
+
+        public void SetObjective(BattleObjective objective)
+        {
+            Objective = objective ?? throw new ArgumentNullException(nameof(objective));
+        }
+
+        public void SetDefense(int value)
+        {
+            if (value < 1) throw new ArgumentOutOfRangeException(nameof(value), "방어선은 1 이상으로 시작해야 합니다.");
+            Defense = value;
+            DefenseChanged?.Invoke(value);
+        }
+
+        public void AddReinforcement(Reinforcement reinforcement)
+        {
+            if (reinforcement == null) throw new ArgumentNullException(nameof(reinforcement));
+            if (!Grid.InBounds(reinforcement.Pos) || !Grid.GetTile(reinforcement.Pos).IsWalkable)
+                throw new InvalidOperationException($"증원 {reinforcement.Data.Name}: {reinforcement.Pos}는 설 수 없는 칸입니다.");
+            reinforcements.Add(reinforcement);
+        }
+
+        /// <summary>이번 적 턴이 끝날 때 등장할 증원 (플레이어 차례에 미리 표시).</summary>
+        public IEnumerable<Reinforcement> GetIncomingReinforcements() =>
+            reinforcements.Where(r => r.Turn == Turn);
 
         /// <summary>테스트용 간편 버전 (스킬 없는 유닛).</summary>
         public Unit SpawnUnit(string name, Team team, int maxHp, int moveRange, GridPos pos)
@@ -123,6 +174,9 @@ namespace TBR.Logic.Battle
             unit.HasMoved = true;
 
             UnitMoved?.Invoke(unit, path);
+            // 호위: 중요 인물이 목표 칸에 들어서면 바로 승리 (다른 목표에서는 이동으로 승패가 바뀌지 않는다)
+            if (Objective.Type == ObjectiveType.Escort)
+                UpdateOutcome();
             return true;
         }
 
@@ -171,8 +225,12 @@ namespace TBR.Logic.Battle
             var copy = new BattleState(Grid.Clone())
             {
                 nextUnitId = nextUnitId,
-                Outcome = Outcome
+                Outcome = Outcome,
+                Objective = Objective,
+                Turn = Turn,
+                Defense = Defense
             };
+            copy.reinforcements.AddRange(reinforcements);
 
             foreach (Unit unit in units)
             {
@@ -275,12 +333,63 @@ namespace TBR.Logic.Battle
             UpdateOutcome();
         }
 
+        // ---------- 턴 진행 (TurnManager·EnemyTurn에서 호출) ----------
+
+        /// <summary>
+        /// 이번 턴 증원을 등장시킨다 (적 턴 마지막). 등장 칸이 막혀 있으면 취소하고 막은 유닛이 충돌 피해를 입는다.
+        /// 새로 나온 적은 이번 턴에는 예고하지 않는다.
+        /// </summary>
+        public void SpawnReinforcements()
+        {
+            if (Outcome != BattleOutcome.Ongoing)
+                return;
+
+            List<Reinforcement> arriving = reinforcements.Where(r => r.Turn == Turn).ToList();
+            if (arriving.Count == 0)
+                return;
+
+            var log = new List<CombatEvent>();
+            foreach (Reinforcement r in arriving)
+            {
+                reinforcements.Remove(r);
+                Unit blocker = GetUnitAt(r.Pos);
+                if (blocker != null)
+                    ApplyDamage(blocker, CombatResolver.CollisionDamage, log);
+                else
+                    SpawnUnit(r.Data, Team.Enemy, r.Pos);
+            }
+
+            if (log.Count > 0)
+                EnvironmentResolved?.Invoke(log);
+            UpdateOutcome();
+        }
+
+        /// <summary>적 턴이 끝났을 때. 버티기 목표의 승리를 판정한다.</summary>
+        internal void EndRound()
+        {
+            if (Outcome != BattleOutcome.Ongoing)
+                return;
+            if (Objective.Type == ObjectiveType.Survive && Turn >= Objective.SurviveTurns)
+                EndBattle(BattleOutcome.PlayerWon);
+        }
+
         // ---------- 내부 상태 변경 (Combat에서 호출) ----------
 
         internal void ApplyDamage(Unit unit, int amount, List<CombatEvent> log)
         {
             if (!unit.IsAlive || amount <= 0)
                 return;
+
+            // 건물은 피해 크기와 상관없이 한 번에 1씩 깎이고, 그때마다 방어선도 1 깎인다
+            if (unit.Data.IsBuilding)
+            {
+                amount = 1;
+                if (Defense.HasValue)
+                {
+                    Defense = Math.Max(0, Defense.Value - 1);
+                    DefenseChanged?.Invoke(Defense.Value);
+                }
+            }
 
             unit.Hp = Math.Max(0, unit.Hp - amount);
             log.Add(CombatEvent.Damaged(unit, amount, unit.Hp));
@@ -326,22 +435,36 @@ namespace TBR.Logic.Battle
             if (Outcome != BattleOutcome.Ongoing)
                 return;
 
-            bool anyPlayer = false;
+            bool anyParty = false;
             bool anyEnemy = false;
+            bool vipDead = false;
+            bool vipOnGoal = false;
             foreach (Unit unit in units)
             {
+                if (unit.Data.IsVip)
+                {
+                    if (!unit.IsAlive) vipDead = true;
+                    else if (Objective.IsGoal(unit.Pos)) vipOnGoal = true;
+                    continue;
+                }
                 if (!unit.IsAlive) continue;
-                if (unit.Team == Team.Player) anyPlayer = true;
-                else anyEnemy = true;
+                if (unit.IsPartyMember) anyParty = true;
+                else if (unit.Team == Team.Enemy) anyEnemy = true;
             }
 
-            if (!anyPlayer)
-                Outcome = BattleOutcome.PlayerLost;
-            else if (!anyEnemy)
-                Outcome = BattleOutcome.PlayerWon;
+            // 패배를 먼저 본다 (마지막 적과 마지막 아군이 같이 쓰러지면 패배)
+            if (!anyParty || vipDead || (Defense.HasValue && Defense.Value <= 0))
+                EndBattle(BattleOutcome.PlayerLost);
+            else if (Objective.Type == ObjectiveType.Eliminate && !anyEnemy)
+                EndBattle(BattleOutcome.PlayerWon);
+            else if (Objective.Type == ObjectiveType.Escort && vipOnGoal)
+                EndBattle(BattleOutcome.PlayerWon);
+        }
 
-            if (Outcome != BattleOutcome.Ongoing)
-                BattleEnded?.Invoke(Outcome);
+        private void EndBattle(BattleOutcome outcome)
+        {
+            Outcome = outcome;
+            BattleEnded?.Invoke(outcome);
         }
     }
 }

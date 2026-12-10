@@ -48,6 +48,11 @@ namespace TBR.Logic.Battle
             if (Phase != TurnPhase.Enemy)
                 throw new InvalidOperationException($"적 턴이 아닙니다. 현재: {Phase}");
 
+            // 버티기 목표는 적 턴이 끝나는 순간 승리가 정해진다
+            state.EndRound();
+            if (state.Outcome != BattleOutcome.Ongoing)
+                return;
+
             TurnNumber++;
             BeginPhase(TurnPhase.Player);
         }
@@ -55,6 +60,7 @@ namespace TBR.Logic.Battle
         private void BeginPhase(TurnPhase phase)
         {
             Phase = phase;
+            state.Turn = TurnNumber;
             state.ResetTurnFlags(phase == TurnPhase.Player ? Team.Player : Team.Enemy);
             PhaseStarted?.Invoke(phase, TurnNumber);
         }

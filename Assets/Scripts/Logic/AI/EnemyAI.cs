@@ -17,10 +17,15 @@ namespace TBR.Logic.AI
     ///   3. 공격 방향이 플레이어 쪽을 향하는지: 지금 아무도 안 맞아도 플레이어가 들어올 만한 쪽을 노림
     ///   4. 이동 거리: 덜 움직일수록 좋음
     /// 자기편만 맞는 공격(점수 음수)은 후보에서 뺀다. 쓸 만한 공격이 없으면 예고 없이 이동만 한다.
+    ///
+    /// 노리는 대상(방어 대상)은 아군·중요 인물·건물 전부다. 건물은 아군보다 조금 더 노리고,
+    /// 중요 인물은 승패가 걸려 있어 가장 노린다. 그래서 "예고 칸만 피하면 끝"이 통하지 않는다.
     /// </summary>
     public static class EnemyAI
     {
         public const int ScoreHitPlayer = 100;
+        public const int ScoreHitBuilding = 110;
+        public const int ScoreHitVipBonus = 80;
         public const int ScoreKillPlayerBonus = 50;
         public const int ScoreHitAlly = -60;
         public const int ScorePushPlayer = 30;
@@ -69,7 +74,7 @@ namespace TBR.Logic.AI
 
         private static void PlanUnit(BattleState state, Unit enemy, bool allowMove)
         {
-            List<Unit> players = state.Units.Where(u => u.Team == Team.Player && u.IsAlive).ToList();
+            List<Unit> players = state.Units.Where(u => u.IsFriendlyToPlayer && u.IsAlive).ToList();
             if (players.Count == 0)
                 return;
 
@@ -177,7 +182,9 @@ namespace TBR.Logic.AI
                     if (around == from) continue; // 자기 자신은 그 자리에 있게 된다
                     Unit pushed = SkillTargeting.UnitAt(state, around, enemy);
                     if (pushed == null) continue;
-                    score += pushed.Team == Team.Player ? ScorePushPlayer : ScorePushAlly;
+                    if (pushed.Team == Team.Player) score += ScorePushPlayer;
+                    else if (pushed.Team == Team.Enemy) score += ScorePushAlly;
+                    // 건물은 밀리지 않으므로 점수 없음
                 }
             }
 
@@ -190,7 +197,13 @@ namespace TBR.Logic.AI
                 return 0;
             if (victim.Team == Team.Enemy)
                 return ScoreHitAlly;
-            return ScoreHitPlayer + (damage >= victim.Hp ? ScoreKillPlayerBonus : 0);
+            if (victim.Data.IsBuilding)
+                return ScoreHitBuilding;
+
+            int score = ScoreHitPlayer + (damage >= victim.Hp ? ScoreKillPlayerBonus : 0);
+            if (victim.Data.IsVip)
+                score += ScoreHitVipBonus;
+            return score;
         }
 
         private static IEnumerable<int> Distances(SkillData skill)
