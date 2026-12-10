@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using TBR.Logic.AI;
 using TBR.Logic.Battle;
+using TBR.Logic.Rewards;
 using TBR.Logic.Run;
 using TBR.View.Battle;
 using TBR.View.Data;
@@ -62,6 +63,13 @@ namespace TBR.View
                 return;
             }
 
+            // 보상을 고르지 않은 채 씬이 다시 열린 경우 (정상 흐름에서는 없지만 안전하게)
+            if (run.CurrentOffer != null)
+            {
+                ShowRewards();
+                return;
+            }
+
             switch (run.CurrentNode.Type)
             {
                 case RunNodeType.Battle:
@@ -79,6 +87,7 @@ namespace TBR.View
 
             hud.SetStatus(BuildStatus());
             hud.SetButtonStates(battleController.CanEndTurn, battleController.CanUndo);
+            hud.SetUndoNote(battleController.UndoNote);
         }
 
         private void OnDestroy()
@@ -134,8 +143,56 @@ namespace TBR.View
 
             if (run.Outcome != RunOutcome.Ongoing)
                 ShowRunOver();
+            else if (run.CurrentOffer != null)
+                ShowRewards();
             else
-                hud.ShowPanel("전투 승리", $"{PartySummary()}\n\n다음: {NextNodeName()}", "다음으로", ReloadScene);
+                ShowNextPanel("전투 승리");
+        }
+
+        // ---------- 보상 카드 ----------
+
+        private void ShowRewards()
+        {
+            var cards = run.CurrentOffer.Select(card => new BattleHud.CardInfo
+            {
+                Name = card.Name,
+                Rarity = RarityName(card.Rarity),
+                RarityColor = RarityColor(card.Rarity),
+                Benefits = string.Join("\n", card.Benefits.Select(e => "· " + e.Describe())),
+                Costs = string.Join("\n", card.Costs.Select(e => "· " + e.Describe()))
+            }).ToList();
+
+            hud.ShowCardChoice($"전투 승리! 보상을 하나 고르세요\n<size=26>{PartySummary()}</size>", cards, index =>
+            {
+                string chosen = run.CurrentOffer[index].Name;
+                run.ChooseCard(index);
+                ShowNextPanel($"'{chosen}' 획득");
+            });
+        }
+
+        private void ShowNextPanel(string title)
+        {
+            hud.ShowPanel(title, $"{PartySummary()}\n{EffectsSummary()}\n\n다음: {NextNodeName()}", "다음으로", ReloadScene);
+        }
+
+        private static string RarityName(CardRarity rarity)
+        {
+            switch (rarity)
+            {
+                case CardRarity.Rare: return "희귀";
+                case CardRarity.Legendary: return "전설";
+                default: return "일반";
+            }
+        }
+
+        private static Color RarityColor(CardRarity rarity)
+        {
+            switch (rarity)
+            {
+                case CardRarity.Rare: return new Color(0.45f, 0.7f, 1f);
+                case CardRarity.Legendary: return new Color(1f, 0.8f, 0.3f);
+                default: return new Color(0.8f, 0.8f, 0.8f);
+            }
         }
 
         // ---------- 회복소 ----------
@@ -144,7 +201,7 @@ namespace TBR.View
         {
             hud.ShowPanel(
                 "회복소",
-                $"아군 전원의 체력을 {RunRules.RestHeal} 회복합니다.\n쓰러진 아군도 일어납니다.\n\n{PartySummary()}",
+                $"아군 전원의 체력을 {run.RestHealAmount} 회복합니다.\n쓰러진 아군도 일어납니다.\n\n{PartySummary()}",
                 "휴식하기",
                 () =>
                 {
@@ -152,7 +209,7 @@ namespace TBR.View
                     if (run.Outcome != RunOutcome.Ongoing)
                         ShowRunOver();
                     else
-                        hud.ShowPanel("휴식 완료", $"{PartySummary()}\n\n다음: {NextNodeName()}", "다음으로", ReloadScene);
+                        ShowNextPanel("휴식 완료");
                 });
         }
 
@@ -198,11 +255,20 @@ namespace TBR.View
             }
 
             // 전투 중에는 유닛 머리 위 숫자가 실제 체력이다. 파티 체력은 전투가 끝나야 갱신된다.
-            if (!inBattle)
+            if (inBattle)
             {
-                sb.Append('\n');
-                sb.Append(PartySummary());
+                string modeLabel = battleController.ModeLabel;
+                if (modeLabel.Length > 0)
+                    sb.Append('\n').Append(modeLabel);
             }
+            else
+            {
+                sb.Append('\n').Append(PartySummary());
+            }
+
+            string effects = EffectsSummary();
+            if (effects.Length > 0)
+                sb.Append('\n').Append("<size=22>").Append(effects).Append("</size>");
 
             return sb.ToString();
         }
@@ -210,6 +276,17 @@ namespace TBR.View
         private string PartySummary()
         {
             return string.Join("   ", run.Party.Select(m => m.ToString()));
+        }
+
+        /// <summary>지금까지 고른 카드와 다음 전투에 추가될 적.</summary>
+        private string EffectsSummary()
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (run.ChosenCards.Count > 0)
+                parts.Add("카드: " + string.Join(", ", run.ChosenCards.Select(c => c.Name)));
+            if (run.PendingExtraEnemies.Count > 0)
+                parts.Add("다음 전투 추가 적: " + string.Join(", ", run.PendingExtraEnemies.Select(e => e.Name)));
+            return string.Join("  ·  ", parts);
         }
 
         private string NextNodeName()

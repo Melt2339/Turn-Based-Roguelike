@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b67ca3bc32d54ea3be3859a7992dc08f, type: 3}
+  m_Name: Card_RecklessCharge
+  m_EditorClassIdentifier: 
+  displayName: "\uBB34\uBAA8\uD55C \uB3CC\uACA9"
+  rarity: 1
+  benefits:
+  - type: 1
+    team: 0
+    unit: {fileID: 0}
+    stat: 0
+    amount: 2
+    enemy: {fileID: 0}
+  costs:
+  - type: 3
+    team: 0
+    unit: {fileID: 0}
+    stat: 0
+    amount: 2
+    enemy: {fileID: 11400000, guid: 6e8b8aa0d05246f19d56c5044393174f, type: 2}

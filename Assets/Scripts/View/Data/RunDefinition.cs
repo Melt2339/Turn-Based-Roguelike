@@ -21,8 +21,17 @@ namespace TBR.View.Data
         [SerializeField] private UnitDefinition[] party = Array.Empty<UnitDefinition>();
         [SerializeField] private NodeEntry[] nodes = Array.Empty<NodeEntry>();
 
+        [Tooltip("전투 승리 후 제시할 보상 카드 후보")]
+        [SerializeField] private RewardCardDefinition[] cardPool = Array.Empty<RewardCardDefinition>();
+
+        [Tooltip("0이면 매번 다른 카드. 0이 아니면 항상 같은 카드 순서 (버그 재현·테스트용)")]
+        [SerializeField] private int fixedSeed;
+
         public RunState CreateRun()
         {
+            if (cardPool.Any(c => c == null))
+                throw new InvalidOperationException($"{name}: Card Pool에 비어 있는 칸이 있습니다.");
+
             if (party.Any(p => p == null))
                 throw new InvalidOperationException($"{name}: Party에 비어 있는 칸이 있습니다.");
 
@@ -35,7 +44,8 @@ namespace TBR.View.Data
                 return RunNode.ForBattle(entry.battle.ToSetup());
             }).ToList();
 
-            return new RunState(party.Select(p => p.ToData()), runNodes);
+            int seed = fixedSeed != 0 ? fixedSeed : Environment.TickCount;
+            return new RunState(party.Select(p => p.ToData()), runNodes, cardPool.Select(c => c.ToCard()), seed);
         }
     }
 }

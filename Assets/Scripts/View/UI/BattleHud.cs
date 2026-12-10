@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -10,7 +11,7 @@ namespace TBR.View.UI
     /// 전투 화면 UI (uGUI). 지금은 코드로 생성하는 임시 UI이며, 7단계에서 디자인을 입힌 프리팹으로 교체한다.
     ///   왼쪽 위: 진행 상황 (전투 몇 번째, 턴, 파티 체력)
     ///   오른쪽 아래: 되돌리기, 턴 종료 버튼
-    ///   가운데: 승리/패배/회복소 안내 창
+    ///   가운데: 승리/패배/회복소 안내 창, 보상 카드 선택 창
     /// </summary>
     public class BattleHud : MonoBehaviour
     {
@@ -29,6 +30,23 @@ namespace TBR.View.UI
         private Button panelButton;
         private Text panelButtonLabel;
         private Action panelAction;
+        private Text undoNote;
+        private GameObject cardPanelRoot;
+        private Text cardPanelTitle;
+        private RectTransform cardRow;
+
+        /// <summary>카드 선택 창에 보여줄 카드 한 장.</summary>
+        public struct CardInfo
+        {
+            public string Name;
+            public string Rarity;
+            public Color RarityColor;
+            public string Benefits;
+            public string Costs;   // 비어 있으면 안전 카드
+        }
+
+        private static readonly Color BenefitColor = new Color(0.55f, 1f, 0.6f);
+        private static readonly Color CostColor = new Color(1f, 0.5f, 0.45f);
 
         public event Action EndTurnClicked;
         public event Action UndoClicked;
@@ -85,7 +103,40 @@ namespace TBR.View.UI
             panelAction = null;
         }
 
-        public bool IsPanelOpen => panelRoot.activeSelf;
+        public bool IsPanelOpen => panelRoot.activeSelf || cardPanelRoot.activeSelf;
+
+        /// <summary>되돌리기 버튼 위 작은 안내 (왜 되돌릴 수 없는지 등). 빈 문자열이면 숨김.</summary>
+        public void SetUndoNote(string text)
+        {
+            undoNote.text = text;
+        }
+
+        /// <summary>보상 카드 선택 창. 카드를 고를 때까지 닫히지 않는다.</summary>
+        public void ShowCardChoice(string title, IReadOnlyList<CardInfo> cards, Action<int> onPick)
+        {
+            HidePanel();
+            cardPanelTitle.text = title;
+
+            for (int i = cardRow.childCount - 1; i >= 0; i--)
+                Destroy(cardRow.GetChild(i).gameObject);
+
+            const float cardWidth = 440f;
+            const float spacing = 40f;
+            float totalWidth = cards.Count * cardWidth + (cards.Count - 1) * spacing;
+
+            for (int i = 0; i < cards.Count; i++)
+            {
+                int index = i;
+                float x = -totalWidth / 2f + cardWidth / 2f + i * (cardWidth + spacing);
+                BuildCard(cards[i], x, cardWidth, () =>
+                {
+                    cardPanelRoot.SetActive(false);
+                    onPick?.Invoke(index);
+                });
+            }
+
+            cardPanelRoot.SetActive(true);
+        }
 
         // ---------- 생성 ----------
 
@@ -109,7 +160,67 @@ namespace TBR.View.UI
             Place((RectTransform)undoButton.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-310, 30), new Vector2(260, 80));
             undoButton.onClick.AddListener(() => UndoClicked?.Invoke());
 
+            undoNote = CreateText(root, "UndoNote", 20, TextAnchor.LowerRight);
+            undoNote.color = new Color(1f, 0.85f, 0.5f);
+            Place(undoNote.rectTransform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 120), new Vector2(700, 60));
+
             BuildPanel(root);
+            BuildCardPanel(root);
+        }
+
+        private void BuildCardPanel(RectTransform root)
+        {
+            cardPanelRoot = new GameObject("CardPanel", typeof(RectTransform), typeof(Image));
+            var blocker = (RectTransform)cardPanelRoot.transform;
+            blocker.SetParent(root, false);
+            blocker.anchorMin = Vector2.zero;
+            blocker.anchorMax = Vector2.one;
+            blocker.offsetMin = Vector2.zero;
+            blocker.offsetMax = Vector2.zero;
+            cardPanelRoot.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.75f);
+
+            cardPanelTitle = CreateText(blocker, "Title", 46, TextAnchor.UpperCenter);
+            Place(cardPanelTitle.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -60), new Vector2(1600, 140));
+
+            var row = new GameObject("Cards", typeof(RectTransform));
+            cardRow = (RectTransform)row.transform;
+            cardRow.SetParent(blocker, false);
+            Place(cardRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(1600, 600));
+
+            cardPanelRoot.SetActive(false);
+        }
+
+        private void BuildCard(CardInfo info, float x, float width, Action onPick)
+        {
+            var box = new GameObject(info.Name, typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)box.transform;
+            rect.SetParent(cardRow, false);
+            Place(rect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, 0), new Vector2(width, 600));
+            box.GetComponent<Image>().color = PanelColor;
+
+            Text nameText = CreateText(rect, "Name", 36, TextAnchor.UpperCenter);
+            nameText.text = info.Name;
+            Place(nameText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -25), new Vector2(width - 40, 50));
+
+            Text rarityText = CreateText(rect, "Rarity", 24, TextAnchor.UpperCenter);
+            rarityText.text = info.Rarity;
+            rarityText.color = info.RarityColor;
+            Place(rarityText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80), new Vector2(width - 40, 36));
+
+            Text benefitText = CreateText(rect, "Benefits", 26, TextAnchor.UpperLeft);
+            benefitText.text = "이득\n" + info.Benefits;
+            benefitText.color = BenefitColor;
+            Place(benefitText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -140), new Vector2(width - 60, 170));
+
+            Text costText = CreateText(rect, "Costs", 26, TextAnchor.UpperLeft);
+            bool safe = string.IsNullOrEmpty(info.Costs);
+            costText.text = safe ? "대가 없음 (안전)" : "대가\n" + info.Costs;
+            costText.color = safe ? new Color(0.75f, 0.75f, 0.75f) : CostColor;
+            Place(costText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -320), new Vector2(width - 60, 170));
+
+            Button pick = CreateButton(rect, "선택", out _);
+            Place((RectTransform)pick.transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 25), new Vector2(240, 70));
+            pick.onClick.AddListener(() => onPick());
         }
 
         private void BuildPanel(RectTransform root)

@@ -65,11 +65,39 @@ namespace TBR.View.Battle
         private HashSet<GridPos> attackTargets;
         private bool intentsDirty = true;
 
+        /// <summary>공격하는 순간 쌓여 있던 이동 기록이 확정됐는지 (되돌리기 불가 이유 안내용).</summary>
+        private bool movesLockedByAttack;
+
         /// <summary>지금 턴 종료 버튼을 눌러도 되는가 (UI용).</summary>
         public bool CanEndTurn => !InputLocked;
 
         /// <summary>지금 되돌릴 이동이 있는가 (UI용).</summary>
         public bool CanUndo => !InputLocked && history.CanUndo;
+
+        /// <summary>선택한 유닛의 현재 보기 (UI 표시용). 선택이 없으면 빈 문자열.</summary>
+        public string ModeLabel
+        {
+            get
+            {
+                if (selectedUnit == null) return "";
+                switch (mode)
+                {
+                    case Mode.Both: return $"{selectedUnit.Name} 선택 · 보기: 이동+공격 (A로 전환)";
+                    case Mode.Move: return $"{selectedUnit.Name} 선택 · 보기: 이동만 (A로 전환)";
+                    case Mode.Attack:
+                        return state.CanMove(selectedUnit)
+                            ? $"{selectedUnit.Name} 선택 · 보기: 공격만 (A로 전환, 아군 칸도 공격)"
+                            : $"{selectedUnit.Name} 선택 · 이동 완료, 공격만 가능";
+                    default: return "";
+                }
+            }
+        }
+
+        /// <summary>되돌리기를 못 하는 이유 (UI 표시용). 이유를 알릴 필요가 없으면 빈 문자열.</summary>
+        public string UndoNote =>
+            !history.CanUndo && movesLockedByAttack && Phase == TurnPhase.Player
+                ? "공격해서 이번 턴의 이전 이동이 확정됐습니다"
+                : "";
 
         public int TurnNumber => turns?.TurnNumber ?? 0;
         public TurnPhase Phase => turns?.Phase ?? TurnPhase.NotStarted;
@@ -166,7 +194,9 @@ namespace TBR.View.Battle
                 {
                     Unit attacker = selectedUnit;
                     Deselect();
-                    history.Run(state, new SkillCommand(attacker, pos));
+                    bool hadMoves = history.CanUndo;
+                    if (history.Run(state, new SkillCommand(attacker, pos)) && hadMoves)
+                        movesLockedByAttack = true;
                     return;
                 }
 
@@ -352,6 +382,7 @@ namespace TBR.View.Battle
         {
             Debug.Log($"[턴 {turnNumber}] {(phase == TurnPhase.Player ? "플레이어" : "적")} 턴 시작");
             history.Clear();
+            movesLockedByAttack = false;
             unitsView.RefreshAll();
 
             if (phase == TurnPhase.Enemy)

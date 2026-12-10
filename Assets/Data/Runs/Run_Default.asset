@@ -25,3 +25,15 @@ MonoBehaviour:
     battle: {fileID: 0}
   - type: 0
     battle: {fileID: 11400000, guid: 662da703cc154fe9aa6521be3964afa2, type: 2}
+  cardPool:
+  - {fileID: 11400000, guid: e4be2249710341268356ca38313c475c, type: 2}
+  - {fileID: 11400000, guid: 25c651f37e68411ba4dede2b29034e31, type: 2}
+  - {fileID: 11400000, guid: 671316c6aa004d86887b8c8143dbfecc, type: 2}
+  - {fileID: 11400000, guid: 008ef10a83bb4914aef04a3f783183e0, type: 2}
+  - {fileID: 11400000, guid: 371a144107a64401a5348a841cc755a0, type: 2}
+  - {fileID: 11400000, guid: 34d6ae131d134cde9d94c9979d69aac3, type: 2}
+  - {fileID: 11400000, guid: 9bec364257434e86ac8d7056d57dc1f4, type: 2}
+  - {fileID: 11400000, guid: 742be1ae572e4b5c82374521c2c50b83, type: 2}
+  - {fileID: 11400000, guid: 78c54522c2a14c2aad17aac1ff6463ea, type: 2}
+  - {fileID: 11400000, guid: 354ae0e4022f419c9e6b0f6b8cd4fc0d, type: 2}
+  fixedSeed: 0

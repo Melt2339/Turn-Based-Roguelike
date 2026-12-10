@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b67ca3bc32d54ea3be3859a7992dc08f, type: 3}
+  m_Name: Card_Sprint
+  m_EditorClassIdentifier: 
+  displayName: "\uC9C8\uC8FC"
+  rarity: 0
+  benefits:
+  - type: 0
+    team: 0
+    unit: {fileID: 0}
+    stat: 1
+    amount: 1
+    enemy: {fileID: 0}
+  costs:
+  - type: 0
+    team: 1
+    unit: {fileID: 0}
+    stat: 1
+    amount: 1
+    enemy: {fileID: 0}
