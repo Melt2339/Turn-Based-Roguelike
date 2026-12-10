@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Unit_Mage
   m_EditorClassIdentifier: 
   displayName: "\uB9C8\uBC95\uC0AC"
-  maxHp: 2
+  maxHp: 8
   moveRange: 3
   skill: {fileID: 11400000, guid: 48f438703d7744ec9134b5e1f3333d66, type: 2}

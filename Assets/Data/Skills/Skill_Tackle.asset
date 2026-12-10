@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   displayName: "\uBAB8\uD1B5 \uBC15\uCE58\uAE30"
   shape: 0
-  damage: 1
+  damage: 3
   minRange: 1
   maxRange: 1
   description: "\uBC14\uB85C \uC606 1\uCE78. \uD53C\uD574 1, 1\uCE78 \uBC00\uC5B4\uB0C4"

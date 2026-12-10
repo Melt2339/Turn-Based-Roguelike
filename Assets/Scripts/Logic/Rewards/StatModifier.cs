@@ -44,9 +44,9 @@ namespace TBR.Logic.Rewards
     /// </summary>
     public static class StatCalculator
     {
-        public const int MinHp = 1, MaxHp = 9;
+        public const int MinHp = 1, MaxHp = 30;
         public const int MinMove = 1, MaxMove = 6;
-        public const int MinDamage = 1, MaxDamage = 5;
+        public const int MinDamage = 1, MaxDamage = 10;
 
         public static UnitData Apply(UnitData baseData, Team team, IEnumerable<StatModifier> modifiers)
         {

@@ -40,7 +40,7 @@ namespace TBR.Tests
         }
 
         [Test]
-        public void 벽에_부딪히면_제자리에서_추가_피해_1()
+        public void 벽에_부딪히면_제자리에서_충돌_피해를_입는다()
         {
             var state = Battle("..#");
             var knight = Spawn(state, Team.Player, 0, 0, Bash);
@@ -48,7 +48,7 @@ namespace TBR.Tests
 
             var result = Use(state, knight, 1, 0);
 
-            Assert.AreEqual(2, enemy.Hp, "공격 2 + 충돌 1");
+            Assert.AreEqual(5 - 2 - CombatResolver.CollisionDamage, enemy.Hp, "공격 2 + 충돌");
             Assert.AreEqual(new GridPos(1, 0), enemy.Pos);
             Assert.IsTrue(result.Events.Any(e => e.Type == CombatEventType.Bumped));
         }
@@ -62,12 +62,12 @@ namespace TBR.Tests
 
             Use(state, knight, 1, 0);
 
-            Assert.AreEqual(2, enemy.Hp);
+            Assert.AreEqual(5 - 2 - CombatResolver.CollisionDamage, enemy.Hp);
             Assert.AreEqual(new GridPos(1, 0), enemy.Pos);
         }
 
         [Test]
-        public void 유닛끼리_부딪히면_둘_다_피해_1()
+        public void 유닛끼리_부딪히면_둘_다_충돌_피해를_입는다()
         {
             var state = Battle("....");
             var knight = Spawn(state, Team.Player, 0, 0, Bash);
@@ -76,8 +76,8 @@ namespace TBR.Tests
 
             Use(state, knight, 1, 0);
 
-            Assert.AreEqual(2, front.Hp, "공격 2 + 충돌 1");
-            Assert.AreEqual(4, back.Hp, "충돌 1");
+            Assert.AreEqual(5 - 2 - CombatResolver.CollisionDamage, front.Hp, "공격 2 + 충돌");
+            Assert.AreEqual(5 - CombatResolver.CollisionDamage, back.Hp, "충돌");
             Assert.AreEqual(new GridPos(1, 0), front.Pos);
             Assert.AreEqual(new GridPos(2, 0), back.Pos);
         }
@@ -177,7 +177,7 @@ namespace TBR.Tests
         [Test]
         public void 아군을_모두_잃으면_패배()
         {
-            // 마법사(1,0)가 (1,2)에 충격파 → 옆의 아군(1,1)이 아래로 밀려 마법사와 충돌, 둘 다 피해 1로 사망
+            // 마법사(1,0)가 (1,2)에 충격파 → 옆의 아군(1,1)이 아래로 밀려 마법사와 충돌, 둘 다 충돌 피해로 사망
             var state = Battle(
                 "...",
                 "...",

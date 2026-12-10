@@ -19,7 +19,7 @@ MonoBehaviour:
     team: 0
     unit: {fileID: 0}
     stat: 0
-    amount: 2
+    amount: 6
     enemy: {fileID: 0}
   costs:
   - type: 3

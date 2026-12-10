@@ -12,7 +12,7 @@ namespace TBR.Logic.Run
     public class RunSaveData
     {
         /// <summary>저장 형식이 바뀌면 올린다. 다른 버전의 저장은 불러오지 않는다.</summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2; // 2: 6-4 수치 개편 (체력 스케일이 달라 이전 저장은 버린다)
 
         public int version = CurrentVersion;
 

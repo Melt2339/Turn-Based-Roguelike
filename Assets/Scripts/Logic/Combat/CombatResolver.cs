@@ -9,12 +9,13 @@ namespace TBR.Logic.Combat
     /// <summary>
     /// 스킬 효과를 계산해서 BattleState에 반영하고, 일어난 일을 순서대로 기록한다.
     /// 밀어내기 규칙:
-    ///   빈 바닥 → 이동 / 벽·맵 끝 → 제자리, 피해 1 / 다른 유닛 → 둘 다 제자리, 둘 다 피해 1 / 낭떠러지 → 즉사
+    ///   빈 바닥 → 이동 / 벽·맵 끝 → 제자리, 충돌 피해 / 다른 유닛 → 둘 다 제자리, 둘 다 충돌 피해 / 낭떠러지 → 즉사
     /// 피해로 죽은 유닛은 밀려나지 않는다.
     /// </summary>
     internal static class CombatResolver
     {
-        public const int CollisionDamage = 1;
+        /// <summary>벽·맵 끝·유닛에 부딪혔을 때 피해. (6-4 수치 개편: 체력 스케일 약 4배에 맞춰 1 → 2)</summary>
+        public const int CollisionDamage = 2;
 
         public static List<CombatEvent> Resolve(BattleState state, Unit attacker, SkillData skill, GridPos target)
         {

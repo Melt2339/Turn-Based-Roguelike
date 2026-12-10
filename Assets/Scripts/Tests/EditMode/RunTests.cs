@@ -14,7 +14,7 @@ namespace TBR.Tests
     public class RunTests
     {
         private static readonly UnitData Knight = new UnitData("기사", 3, 3, Bash);
-        private static readonly UnitData Tank = new UnitData("탱커", 5, 3, Bash);
+        private static readonly UnitData Tank = new UnitData("탱커", 8, 3, Bash);
         private static readonly UnitData Dummy = new UnitData("허수아비", 1, 0);
 
         private static BattleSetup Setup(UnitData enemy = null) => new BattleSetup(
@@ -57,7 +57,7 @@ namespace TBR.Tests
             var run = new RunState(new[] { Tank },
                 new[] { RunNode.ForBattle(Setup()), RunNode.ForRest(), RunNode.ForRest(), RunNode.ForBattle(Setup()) });
 
-            WinBattle(run, damageTaken: 4);   // 5 → 1
+            WinBattle(run, damageTaken: 7);   // 8 → 1
             run.Rest();
             Assert.AreEqual(1 + RunRules.RestHeal, run.Party[0].Hp);
             run.Rest();
@@ -67,11 +67,11 @@ namespace TBR.Tests
         [Test]
         public void 쓰러진_아군은_다음_전투에_정해진_체력으로_돌아온다()
         {
-            var weakData = new UnitData("약골", 2, 0);
+            var weakData = new UnitData("약골", 5, 0);
             var run = new RunState(new[] { Knight, weakData }, new[] { RunNode.ForBattle(Setup()), RunNode.ForBattle(Setup()) });
 
             BattleState battle = run.StartBattle();
-            Damage(battle, battle.Units.First(u => u.Name == "약골"), 2);
+            Damage(battle, battle.Units.First(u => u.Name == "약골"), 5);
             Unit knight = battle.Units.First(u => u.Name == "기사");
             battle.TryMove(knight, new GridPos(1, 0));
             battle.TryUseSkill(knight, new GridPos(2, 0));
@@ -87,18 +87,18 @@ namespace TBR.Tests
         [Test]
         public void 회복소에서는_쓰러진_아군도_일어난다()
         {
-            var weakData = new UnitData("약골", 2, 0);
+            var weakData = new UnitData("약골", 5, 0);
             var run = new RunState(new[] { Knight, weakData }, new[] { RunNode.ForBattle(Setup()), RunNode.ForRest() });
 
             BattleState battle = run.StartBattle();
-            Damage(battle, battle.Units.First(u => u.Name == "약골"), 2);
+            Damage(battle, battle.Units.First(u => u.Name == "약골"), 5);
             Unit knight = battle.Units.First(u => u.Name == "기사");
             battle.TryMove(knight, new GridPos(1, 0));
             battle.TryUseSkill(knight, new GridPos(2, 0));
             run.FinishBattle(battle);
             run.Rest();
 
-            Assert.AreEqual(Math.Min(2, RunRules.RestHeal), run.Party[1].Hp);
+            Assert.AreEqual(Math.Min(5, RunRules.RestHeal), run.Party[1].Hp);
             Assert.IsFalse(run.Party[1].IsDown);
         }
 

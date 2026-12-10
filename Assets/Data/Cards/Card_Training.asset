@@ -19,6 +19,6 @@ MonoBehaviour:
     team: 0
     unit: {fileID: 11400000, guid: 303efd8946de4648bd46f1262db8e31e, type: 2}
     stat: 0
-    amount: 1
+    amount: 3
     enemy: {fileID: 0}
   costs: []

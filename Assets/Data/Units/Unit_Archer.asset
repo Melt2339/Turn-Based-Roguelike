@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Unit_Archer
   m_EditorClassIdentifier: 
   displayName: "\uAD81\uC218"
-  maxHp: 2
+  maxHp: 8
   moveRange: 3
   skill: {fileID: 11400000, guid: 4b7610ab60414feb8ab262aee68cc991, type: 2}

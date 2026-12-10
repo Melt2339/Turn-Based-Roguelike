@@ -26,5 +26,5 @@ MonoBehaviour:
     team: 1
     unit: {fileID: 0}
     stat: 0
-    amount: 1
+    amount: 2
     enemy: {fileID: 0}

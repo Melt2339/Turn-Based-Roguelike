@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Unit_Slime
   m_EditorClassIdentifier: 
   displayName: "\uC2AC\uB77C\uC784"
-  maxHp: 3
+  maxHp: 10
   moveRange: 2
   skill: {fileID: 11400000, guid: 3daae187f3df4e7fbe552956dc406015, type: 2}

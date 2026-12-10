@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Unit_Knight
   m_EditorClassIdentifier: 
   displayName: "\uAE30\uC0AC"
-  maxHp: 3
+  maxHp: 12
   moveRange: 3
   skill: {fileID: 11400000, guid: 3282ce400355445195f7e284a4a7aa87, type: 2}
