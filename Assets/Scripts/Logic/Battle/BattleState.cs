@@ -34,6 +34,9 @@ namespace TBR.Logic.Battle
         /// <summary>유닛이 스스로 이동했을 때. 경로는 출발 칸 제외, 도착 칸 포함.</summary>
         public event Action<Unit, IReadOnlyList<GridPos>> UnitMoved;
 
+        /// <summary>이동이 되돌려졌을 때 (유닛, 돌아간 위치).</summary>
+        public event Action<Unit, GridPos> UnitMoveUndone;
+
         /// <summary>스킬을 사용했을 때. 결과 이벤트 목록이 들어 있다.</summary>
         public event Action<ActionResult> SkillUsed;
 
@@ -115,6 +118,22 @@ namespace TBR.Logic.Battle
 
             UnitMoved?.Invoke(unit, path);
             return true;
+        }
+
+        /// <summary>
+        /// 이동 취소. MoveCommand만 호출한다. 이동 후 공격하지 않았고, 원래 자리가 비어 있어야 한다.
+        /// (CommandHistory가 공격 시 기록을 확정하므로 정상 흐름에서는 항상 만족한다)
+        /// </summary>
+        internal void UndoMove(Unit unit, GridPos origin)
+        {
+            if (!unit.IsAlive || !unit.HasMoved || unit.HasActed)
+                throw new InvalidOperationException($"{unit.Name}: 되돌릴 수 있는 이동이 아닙니다.");
+            if (occupancy.TryGetValue(origin, out Unit other) && other != unit)
+                throw new InvalidOperationException($"{unit.Name}: 원래 자리 {origin}에 {other.Name}이(가) 있습니다.");
+
+            Relocate(unit, origin);
+            unit.HasMoved = false;
+            UnitMoveUndone?.Invoke(unit, origin);
         }
 
         /// <summary>규칙상 가능한 대상이면 스킬을 쓰고 true. 공격 후에는 이동할 수 없다.</summary>

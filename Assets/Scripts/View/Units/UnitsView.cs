@@ -38,6 +38,7 @@ namespace TBR.View.Units
 
             state.UnitAdded += CreateView;
             state.UnitMoved += OnUnitMoved;
+            state.UnitMoveUndone += OnUnitMoveUndone;
             state.SkillUsed += OnSkillUsed;
         }
 
@@ -51,6 +52,7 @@ namespace TBR.View.Units
             if (state == null) return;
             state.UnitAdded -= CreateView;
             state.UnitMoved -= OnUnitMoved;
+            state.UnitMoveUndone -= OnUnitMoveUndone;
             state.SkillUsed -= OnSkillUsed;
             state = null;
         }
@@ -91,6 +93,15 @@ namespace TBR.View.Units
                 points.Add(ToWorld(pos));
 
             Enqueue(view.MoveAlong(points));
+            Enqueue(RefreshRoutine());
+        }
+
+        private void OnUnitMoveUndone(Unit unit, GridPos origin)
+        {
+            if (!views.TryGetValue(unit.Id, out UnitView view))
+                return;
+
+            Enqueue(view.SnapTo(ToWorld(origin)));
             Enqueue(RefreshRoutine());
         }
 

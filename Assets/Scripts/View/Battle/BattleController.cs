@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TBR.Logic.AI;
 using TBR.Logic.Battle;
 using TBR.Logic.Combat;
+using TBR.Logic.Commands;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
 using TBR.View.Grid;
@@ -20,6 +21,7 @@ namespace TBR.View.Battle
     ///   파란 칸 클릭: 이동 → 공격할 수 있으면 자동으로 공격 모드
     ///   빨간 칸 클릭: 공격 (보라색 칸은 아군도 피해를 입는 공격. 마우스를 올리면 결과 미리보기)
     ///   A: 이동 모드 ↔ 공격 모드 전환
+    ///   Z: 가장 최근 이동 되돌리기 (공격하면 그 전 이동은 확정되어 되돌릴 수 없음)
     ///   우클릭: 선택 해제 / Space: 턴 종료
     /// 주황색 칸은 적이 다음 턴에 공격할 곳이다.
     /// </summary>
@@ -41,6 +43,7 @@ namespace TBR.View.Battle
         [SerializeField] private float enemyTurnPauseSeconds = 0.4f;
 
         private readonly List<TileView> highlightedTiles = new List<TileView>();
+        private readonly CommandHistory history = new CommandHistory();
         private BattleState state;
         private TurnManager turns;
 
@@ -70,12 +73,14 @@ namespace TBR.View.Battle
             // 예고 칸은 유닛이 움직이거나 맞을 때마다 바뀔 수 있다
             state.IntentsChanged += MarkIntentsDirty;
             state.UnitMoved += OnUnitMoved;
+            state.UnitMoveUndone += OnUnitMoveUndone;
             state.SkillUsed += OnSkillUsed;
         }
 
         private void MarkIntentsDirty() => intentsDirty = true;
         private void OnUnitMoved(Unit unit, IReadOnlyList<GridPos> path) => intentsDirty = true;
         private void OnSkillUsed(ActionResult result) => intentsDirty = true;
+        private void OnUnitMoveUndone(Unit unit, GridPos origin) => intentsDirty = true;
 
         private void OnDestroy()
         {
@@ -92,6 +97,7 @@ namespace TBR.View.Battle
                 state.BattleEnded -= OnBattleEnded;
                 state.IntentsChanged -= MarkIntentsDirty;
                 state.UnitMoved -= OnUnitMoved;
+                state.UnitMoveUndone -= OnUnitMoveUndone;
                 state.SkillUsed -= OnSkillUsed;
             }
         }
@@ -119,6 +125,10 @@ namespace TBR.View.Battle
             {
                 ToggleMode();
             }
+            else if (keyboard.zKey.wasPressedThisFrame)
+            {
+                UndoLastMove();
+            }
         }
 
         private void OnTileClicked(GridPos pos)
@@ -136,7 +146,7 @@ namespace TBR.View.Battle
                 {
                     Unit attacker = selectedUnit;
                     Deselect();
-                    state.TryUseSkill(attacker, pos);
+                    history.Run(state, new SkillCommand(attacker, pos));
                     return;
                 }
 
@@ -145,7 +155,7 @@ namespace TBR.View.Battle
                 {
                     Unit mover = selectedUnit;
                     Deselect();
-                    state.TryMove(mover, pos);
+                    history.Run(state, new MoveCommand(mover, pos));
                     if (state.CanAct(mover))
                         SelectUnit(mover, Mode.Attack);
                     return;
@@ -161,6 +171,20 @@ namespace TBR.View.Battle
             }
 
             Deselect();
+        }
+
+        /// <summary>가장 최근 이동을 되돌리고, 그 유닛을 다시 이동 모드로 선택한다.</summary>
+        private void UndoLastMove()
+        {
+            if (!history.CanUndo)
+            {
+                Debug.Log("되돌릴 이동이 없습니다. (공격 후에는 그 전 이동이 확정됩니다)");
+                return;
+            }
+
+            Deselect();
+            if (history.Undo(state) is MoveCommand move && state.CanMove(move.Unit))
+                SelectUnit(move.Unit, Mode.Move);
         }
 
         private void ToggleMode()
@@ -259,6 +283,7 @@ namespace TBR.View.Battle
         private void OnPhaseStarted(TurnPhase phase, int turnNumber)
         {
             Debug.Log($"[턴 {turnNumber}] {(phase == TurnPhase.Player ? "플레이어" : "적")} 턴 시작");
+            history.Clear();
             unitsView.RefreshAll();
 
             if (phase == TurnPhase.Enemy)
@@ -268,6 +293,7 @@ namespace TBR.View.Battle
         private void OnBattleEnded(BattleOutcome outcome)
         {
             Deselect();
+            history.Clear();
             intentsDirty = true;
             Debug.Log(outcome == BattleOutcome.PlayerWon ? "=== 승리! ===" : "=== 패배... ===");
         }

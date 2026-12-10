@@ -118,6 +118,13 @@ namespace TBR.View.Units
             yield return Tween(peak, start, 0.1f);
         }
 
+        /// <summary>되돌리기: 애니메이션 없이 바로 그 자리로.</summary>
+        public IEnumerator SnapTo(Vector3 targetWorld)
+        {
+            transform.position = targetWorld;
+            yield break;
+        }
+
         public IEnumerator PushTo(Vector3 targetWorld)
         {
             yield return Tween(transform.position, targetWorld, pushSeconds);
