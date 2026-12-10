@@ -11,6 +11,8 @@ namespace TBR.Tests
         public static readonly SkillData Bash = new SkillData("방패 밀치기", SkillShape.Melee, 2, 1, 1);
         public static readonly SkillData Arrow = new SkillData("화살", SkillShape.Projectile, 1, 2, 8);
         public static readonly SkillData Shockwave = new SkillData("충격파", SkillShape.Artillery, 1, 2, 4);
+        public static readonly SkillData Tackle = new SkillData("몸통 박치기", SkillShape.Melee, 1, 1, 1);
+        public static readonly SkillData Sonic = new SkillData("초음파", SkillShape.Projectile, 1, 1, 8);
 
         public static BattleState Battle(params string[] rows) => new BattleState(BattleGrid.FromRows(rows));
 

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using TBR.Logic.AI;
 using TBR.Logic.Combat;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
@@ -14,6 +16,7 @@ namespace TBR.Logic.Battle
     {
         private readonly List<Unit> units = new List<Unit>();
         private readonly Dictionary<GridPos, Unit> occupancy = new Dictionary<GridPos, Unit>();
+        private readonly Dictionary<int, EnemyIntent> intents = new Dictionary<int, EnemyIntent>();
         private int nextUnitId = 1;
 
         public BattleGrid Grid { get; }
@@ -22,6 +25,9 @@ namespace TBR.Logic.Battle
         public IReadOnlyList<Unit> Units => units;
 
         public BattleOutcome Outcome { get; private set; } = BattleOutcome.Ongoing;
+
+        /// <summary>현재 예고된 적 공격. 실행 순서(유닛 Id 순)로 정렬되어 있다.</summary>
+        public IReadOnlyList<EnemyIntent> Intents => intents.Values.OrderBy(i => i.Unit.Id).ToList();
 
         public event Action<Unit> UnitAdded;
 
@@ -32,6 +38,9 @@ namespace TBR.Logic.Battle
         public event Action<ActionResult> SkillUsed;
 
         public event Action<BattleOutcome> BattleEnded;
+
+        /// <summary>예고가 추가·삭제됐을 때. (예고 칸은 유닛 위치에 따라 바뀌므로 View는 이동·공격 후에도 다시 그려야 한다.)</summary>
+        public event Action IntentsChanged;
 
         public BattleState(BattleGrid grid)
         {
@@ -117,6 +126,68 @@ namespace TBR.Logic.Battle
             return true;
         }
 
+        // ---------- 적 공격 예고 ----------
+
+        public EnemyIntent GetIntent(Unit unit) =>
+            unit != null && intents.TryGetValue(unit.Id, out EnemyIntent intent) ? intent : null;
+
+        /// <summary>적의 다음 공격을 예고한다. 같은 유닛의 이전 예고는 덮어쓴다.</summary>
+        public void SetIntent(Unit unit, GridPos direction, int distance = 0)
+        {
+            if (unit == null || !unit.IsAlive)
+                throw new InvalidOperationException("살아 있는 유닛만 예고할 수 있습니다.");
+            if (unit.Skill == null)
+                throw new InvalidOperationException($"{unit.Name}: 스킬이 없어 예고할 수 없습니다.");
+            if (!GridPos.Directions4.Contains(direction))
+                throw new ArgumentException($"방향은 상하좌우 중 하나여야 합니다: {direction}", nameof(direction));
+
+            intents[unit.Id] = new EnemyIntent(unit, direction, distance);
+            IntentsChanged?.Invoke();
+        }
+
+        public void ClearIntent(Unit unit)
+        {
+            if (unit != null && intents.Remove(unit.Id))
+                IntentsChanged?.Invoke();
+        }
+
+        /// <summary>예고된 공격을 모두 순서대로 실행하고 예고를 비운다. 중간에 승패가 나면 멈춘다.</summary>
+        public void ResolveIntents()
+        {
+            foreach (EnemyIntent intent in Intents)
+            {
+                if (Outcome != BattleOutcome.Ongoing)
+                    break;
+                ExecuteIntent(intent);
+            }
+
+            if (intents.Count > 0)
+            {
+                intents.Clear();
+                IntentsChanged?.Invoke();
+            }
+        }
+
+        private void ExecuteIntent(EnemyIntent intent)
+        {
+            Unit unit = intent.Unit;
+            if (!unit.IsAlive)
+                return;
+
+            GridPos? impact = intent.FindImpact(this);
+            var events = impact.HasValue
+                ? CombatResolver.Resolve(this, unit, unit.Skill, impact.Value)
+                : new List<CombatEvent>();
+
+            // 빗나가도 공격 동작은 보여준다
+            GridPos shownTarget = impact ?? unit.Pos + intent.Direction;
+            SkillUsed?.Invoke(new ActionResult(unit, unit.Skill, shownTarget, events));
+
+            UpdateOutcome();
+        }
+
+        // ---------- 내부 상태 변경 (Combat에서 호출) ----------
+
         internal void ApplyDamage(Unit unit, int amount, List<CombatEvent> log)
         {
             if (!unit.IsAlive || amount <= 0)
@@ -129,6 +200,7 @@ namespace TBR.Logic.Battle
             {
                 occupancy.Remove(unit.Pos);
                 log.Add(CombatEvent.Died(unit));
+                ClearIntent(unit);
             }
         }
 
@@ -147,6 +219,7 @@ namespace TBR.Logic.Battle
             unit.Hp = 0;
             log.Add(CombatEvent.Fell(unit, from, chasm));
             log.Add(CombatEvent.Died(unit));
+            ClearIntent(unit);
         }
 
         internal void ResetTurnFlags(Team team)

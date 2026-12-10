@@ -393,6 +393,7 @@ GameObject:
   m_Component:
   - component: {fileID: 414344410}
   - component: {fileID: 414344409}
+  - component: {fileID: 414344411}
   m_Layer: 0
   m_Name: Grid
   m_TagString: Untagged
@@ -436,6 +437,19 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &414344411
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 414344408}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0d9fe038b954374b807e55d8d6d9cf7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TBR.View::TBR.View.Battle.IntentView
+  gridView: {fileID: 414344409}
 --- !u!1 &832575517
 GameObject:
   m_ObjectHideFlags: 0
@@ -592,7 +606,8 @@ MonoBehaviour:
   gridView: {fileID: 414344409}
   unitsView: {fileID: 1559880714}
   tileSelector: {fileID: 1487372963}
-  enemyTurnPlaceholderSeconds: 0.5
+  intentView: {fileID: 414344411}
+  enemyTurnPauseSeconds: 0.4
 --- !u!1 &1559880713
 GameObject:
   m_ObjectHideFlags: 0

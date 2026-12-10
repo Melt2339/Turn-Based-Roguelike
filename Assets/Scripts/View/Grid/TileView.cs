@@ -16,12 +16,14 @@ namespace TBR.View.Grid
         [SerializeField] private Color originTint = new Color(1f, 0.85f, 0.3f);
         [SerializeField] private Color moveRangeTint = new Color(0.3f, 0.6f, 1f);
         [SerializeField] private Color attackRangeTint = new Color(1f, 0.3f, 0.25f);
+        [SerializeField] private Color dangerTint = new Color(1f, 0.55f, 0.1f);
 
         private MaterialPropertyBlock block;
         private Color baseColor;
         private bool hovered;
         private bool selected;
         private TileHighlight highlight;
+        private bool danger;
 
         public GridPos Pos { get; private set; }
 
@@ -65,12 +67,22 @@ namespace TBR.View.Grid
             ApplyColor();
         }
 
-        // 우선순위: 선택 > 호버 > 강조 > 기본
+        /// <summary>적이 다음 턴에 공격할 칸. 선택 강조와 별개로 항상 표시된다.</summary>
+        public void SetDanger(bool value)
+        {
+            if (danger == value) return;
+            danger = value;
+            ApplyColor();
+        }
+
+        // 우선순위: 선택 > 호버 > 강조 > 위험 > 기본
         private void ApplyColor()
         {
             if (targetRenderer == null) return;
 
             Color color = baseColor;
+            if (danger)
+                color = Color.Lerp(color, dangerTint, 0.6f);
             switch (highlight)
             {
                 case TileHighlight.Origin: color = Color.Lerp(color, originTint, 0.5f); break;

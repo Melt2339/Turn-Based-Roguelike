@@ -15,4 +15,4 @@ MonoBehaviour:
   displayName: "\uBC15\uC950"
   maxHp: 2
   moveRange: 4
-  skill: {fileID: 0}
+  skill: {fileID: 11400000, guid: ec8e609b2e4a43be9f379718c8575e5d, type: 2}

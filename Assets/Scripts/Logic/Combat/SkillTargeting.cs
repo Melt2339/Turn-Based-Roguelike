@@ -5,9 +5,13 @@ using TBR.Logic.Units;
 
 namespace TBR.Logic.Combat
 {
-    /// <summary>스킬로 지정할 수 있는 칸 계산. 모든 스킬은 상하좌우 직선 방향으로만 쓴다. 매번 새 집합을 반환한다.</summary>
+    /// <summary>
+    /// 스킬로 지정할 수 있는 칸과 실제로 맞는 칸 계산. 모든 스킬은 상하좌우 직선 방향으로만 쓴다.
+    /// 플레이어 조작(GetTargets)과 적 예고·AI(FindImpact, GetDangerTiles)가 같은 규칙을 공유한다.
+    /// </summary>
     public static class SkillTargeting
     {
+        /// <summary>플레이어가 지금 클릭할 수 있는 칸. 매번 새 집합을 반환한다.</summary>
         public static HashSet<GridPos> GetTargets(BattleState state, Unit user, SkillData skill)
         {
             var targets = new HashSet<GridPos>();
@@ -16,60 +20,98 @@ namespace TBR.Logic.Combat
 
             foreach (GridPos dir in GridPos.Directions4)
             {
-                switch (skill.Shape)
+                if (skill.Shape == SkillShape.Artillery)
                 {
-                    case SkillShape.Melee:
-                        AddMelee(state, user, dir, targets);
-                        break;
-                    case SkillShape.Projectile:
-                        AddProjectile(state, user, skill, dir, targets);
-                        break;
-                    case SkillShape.Artillery:
-                        AddArtillery(state, user, skill, dir, targets);
-                        break;
+                    for (int distance = skill.MinRange; distance <= skill.MaxRange; distance++)
+                    {
+                        GridPos pos = user.Pos + dir * distance;
+                        if (!state.Grid.InBounds(pos)) break;
+                        targets.Add(pos);
+                    }
+                }
+                else
+                {
+                    // 근접·투사체는 실제로 유닛이 맞는 방향만 고를 수 있다
+                    GridPos? impact = FindImpact(state, skill, user.Pos, dir, 0, user);
+                    if (impact.HasValue && state.GetUnitAt(impact.Value) != null)
+                        targets.Add(impact.Value);
                 }
             }
 
             return targets;
         }
 
-        // 바로 옆 칸에 유닛(적·아군 모두)이 있으면 대상
-        private static void AddMelee(BattleState state, Unit user, GridPos dir, HashSet<GridPos> targets)
+        /// <summary>
+        /// from에서 dir 방향으로 스킬을 쓰면 효과가 일어나는 칸. 없으면 null.
+        ///   근접: 바로 옆 칸 (비어 있어도 반환)
+        ///   투사체: 처음 만나는 유닛의 칸. 벽에 막히거나 최소 사거리보다 가까운 유닛에 막히면 null
+        ///   곡사: from + dir * distance
+        /// ignore로 지정한 유닛은 없는 것으로 친다 (AI가 "여기로 이동하면?"을 계산할 때 원래 자리를 비우는 용도).
+        /// </summary>
+        public static GridPos? FindImpact(BattleState state, SkillData skill, GridPos from, GridPos dir, int distance, Unit ignore)
         {
-            GridPos pos = user.Pos + dir;
-            if (state.GetUnitAt(pos) != null)
-                targets.Add(pos);
-        }
-
-        // 직선으로 나아가며 처음 만나는 유닛이 대상. 벽이나 맵 끝에서 멈춘다.
-        // 처음 만나는 유닛이 최소 사거리보다 가까우면 그 방향으로는 쏠 수 없다.
-        private static void AddProjectile(BattleState state, Unit user, SkillData skill, GridPos dir, HashSet<GridPos> targets)
-        {
-            for (int distance = 1; distance <= skill.MaxRange; distance++)
+            switch (skill.Shape)
             {
-                GridPos pos = user.Pos + dir * distance;
-                if (!state.Grid.InBounds(pos) || state.Grid.GetTile(pos).Type == TileType.Wall)
-                    return;
-
-                if (state.GetUnitAt(pos) != null)
+                case SkillShape.Melee:
                 {
-                    if (distance >= skill.MinRange)
-                        targets.Add(pos);
-                    return;
+                    GridPos pos = from + dir;
+                    return state.Grid.InBounds(pos) ? pos : (GridPos?)null;
+                }
+
+                case SkillShape.Projectile:
+                {
+                    for (int d = 1; d <= skill.MaxRange; d++)
+                    {
+                        GridPos pos = from + dir * d;
+                        if (!state.Grid.InBounds(pos) || state.Grid.GetTile(pos).Type == TileType.Wall)
+                            return null;
+
+                        if (UnitAt(state, pos, ignore) != null)
+                            return d >= skill.MinRange ? pos : (GridPos?)null;
+                    }
+                    return null;
+                }
+
+                case SkillShape.Artillery:
+                {
+                    GridPos pos = from + dir * distance;
+                    return state.Grid.InBounds(pos) ? pos : (GridPos?)null;
                 }
             }
+
+            return null;
         }
 
-        // 장애물을 넘어가므로 사거리 안의 직선상 칸은 모두 대상 (빈 칸도 가능: 주변 밀어내기용)
-        private static void AddArtillery(BattleState state, Unit user, SkillData skill, GridPos dir, HashSet<GridPos> targets)
+        /// <summary>적 예고를 화면에 표시할 칸. 투사체는 날아가는 길 전체를 표시한다.</summary>
+        public static List<GridPos> GetDangerTiles(BattleState state, SkillData skill, GridPos from, GridPos dir, int distance)
         {
-            for (int distance = skill.MinRange; distance <= skill.MaxRange; distance++)
+            var tiles = new List<GridPos>();
+
+            if (skill.Shape == SkillShape.Projectile)
             {
-                GridPos pos = user.Pos + dir * distance;
-                if (!state.Grid.InBounds(pos))
-                    return;
-                targets.Add(pos);
+                for (int d = 1; d <= skill.MaxRange; d++)
+                {
+                    GridPos pos = from + dir * d;
+                    if (!state.Grid.InBounds(pos) || state.Grid.GetTile(pos).Type == TileType.Wall)
+                        break;
+
+                    tiles.Add(pos);
+                    if (state.GetUnitAt(pos) != null)
+                        break;
+                }
+                return tiles;
             }
+
+            GridPos? impact = FindImpact(state, skill, from, dir, distance, null);
+            if (impact.HasValue)
+                tiles.Add(impact.Value);
+            return tiles;
+        }
+
+        internal static Unit UnitAt(BattleState state, GridPos pos, Unit ignore)
+        {
+            Unit unit = state.GetUnitAt(pos);
+            return unit == ignore ? null : unit;
         }
     }
 }

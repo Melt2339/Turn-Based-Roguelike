@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
+using TBR.Logic.AI;
 using TBR.Logic.Battle;
+using TBR.Logic.Combat;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
 using TBR.View.Grid;
@@ -19,6 +21,7 @@ namespace TBR.View.Battle
     ///   빨간 칸 클릭: 공격
     ///   A: 이동 모드 ↔ 공격 모드 전환
     ///   우클릭: 선택 해제 / Space: 턴 종료
+    /// 주황색 칸은 적이 다음 턴에 공격할 곳이다.
     /// </summary>
     public class BattleController : MonoBehaviour
     {
@@ -32,8 +35,9 @@ namespace TBR.View.Battle
         [SerializeField] private GridView gridView;
         [SerializeField] private UnitsView unitsView;
         [SerializeField] private TileSelector tileSelector;
-        [Tooltip("적 턴 자리 표시용 대기 시간. 4단계에서 적 AI로 교체")]
-        [SerializeField] private float enemyTurnPlaceholderSeconds = 0.5f;
+        [SerializeField] private IntentView intentView;
+        [Tooltip("적 턴 시작 전, 끝난 뒤 잠깐 멈추는 시간 (무슨 일이 일어나는지 볼 수 있게)")]
+        [SerializeField] private float enemyTurnPauseSeconds = 0.4f;
 
         private readonly List<TileView> highlightedTiles = new List<TileView>();
         private BattleState state;
@@ -43,6 +47,7 @@ namespace TBR.View.Battle
         private Mode mode;
         private MoveRange moveRange;
         private HashSet<GridPos> attackTargets;
+        private bool intentsDirty = true;
 
         private bool InputLocked =>
             turns == null ||
@@ -59,7 +64,16 @@ namespace TBR.View.Battle
             tileSelector.SelectionCleared += ClearUnitSelection;
             turns.PhaseStarted += OnPhaseStarted;
             state.BattleEnded += OnBattleEnded;
+
+            // 예고 칸은 유닛이 움직이거나 맞을 때마다 바뀔 수 있다
+            state.IntentsChanged += MarkIntentsDirty;
+            state.UnitMoved += OnUnitMoved;
+            state.SkillUsed += OnSkillUsed;
         }
+
+        private void MarkIntentsDirty() => intentsDirty = true;
+        private void OnUnitMoved(Unit unit, IReadOnlyList<GridPos> path) => intentsDirty = true;
+        private void OnSkillUsed(ActionResult result) => intentsDirty = true;
 
         private void OnDestroy()
         {
@@ -71,11 +85,24 @@ namespace TBR.View.Battle
             if (turns != null)
                 turns.PhaseStarted -= OnPhaseStarted;
             if (state != null)
+            {
                 state.BattleEnded -= OnBattleEnded;
+                state.IntentsChanged -= MarkIntentsDirty;
+                state.UnitMoved -= OnUnitMoved;
+                state.SkillUsed -= OnSkillUsed;
+            }
         }
 
         private void Update()
         {
+            // 연출이 끝난 뒤에 예고 표시를 갱신해야 화면과 어긋나지 않는다
+            if (intentsDirty && state != null && !unitsView.IsAnimating)
+            {
+                intentsDirty = false;
+                if (intentView != null)
+                    intentView.Refresh(state);
+            }
+
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null || InputLocked)
                 return;
@@ -201,20 +228,34 @@ namespace TBR.View.Battle
             unitsView.RefreshAll();
 
             if (phase == TurnPhase.Enemy)
-                StartCoroutine(EnemyTurnPlaceholder());
+                StartCoroutine(RunEnemyTurn());
         }
 
         private void OnBattleEnded(BattleOutcome outcome)
         {
             Deselect();
+            intentsDirty = true;
             Debug.Log(outcome == BattleOutcome.PlayerWon ? "=== 승리! ===" : "=== 패배... ===");
         }
 
-        private IEnumerator EnemyTurnPlaceholder()
+        /// <summary>
+        /// 적 턴: Logic은 즉시 모든 결과를 계산하고, 화면은 쌓인 연출을 순서대로 재생한다.
+        /// 연출이 다 끝나야 플레이어 턴으로 넘어간다.
+        /// </summary>
+        private IEnumerator RunEnemyTurn()
         {
-            yield return new WaitForSeconds(enemyTurnPlaceholderSeconds);
-            if (state.Outcome == BattleOutcome.Ongoing)
-                turns.EndEnemyTurn();
+            yield return new WaitForSeconds(enemyTurnPauseSeconds);
+
+            EnemyTurn.Execute(state);
+
+            while (unitsView.IsAnimating)
+                yield return null;
+
+            if (state.Outcome != BattleOutcome.Ongoing)
+                yield break;
+
+            yield return new WaitForSeconds(enemyTurnPauseSeconds);
+            turns.EndEnemyTurn();
         }
     }
 }

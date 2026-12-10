@@ -1,4 +1,5 @@
 using System;
+using TBR.Logic.AI;
 using TBR.Logic.Battle;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
@@ -72,6 +73,8 @@ namespace TBR.View
             unitsView.Bind(state);
             battleController.Initialize(state, turns);
 
+            // 적이 먼저 첫 공격을 예고한 상태로 플레이어 턴 시작
+            EnemyTurn.PlanOpening(state);
             turns.StartBattle();
         }
     }
