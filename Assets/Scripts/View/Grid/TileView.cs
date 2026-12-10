@@ -16,7 +16,9 @@ namespace TBR.View.Grid
         [SerializeField] private Color originTint = new Color(1f, 0.85f, 0.3f);
         [SerializeField] private Color moveRangeTint = new Color(0.3f, 0.6f, 1f);
         [SerializeField] private Color attackRangeTint = new Color(1f, 0.3f, 0.25f);
+        [SerializeField] private Color attackAllyTint = new Color(0.65f, 0.3f, 0.95f);
         [SerializeField] private Color dangerTint = new Color(1f, 0.55f, 0.1f);
+        [SerializeField] private Color previewMarkTint = new Color(0.2f, 1f, 0.9f);
 
         private MaterialPropertyBlock block;
         private Color baseColor;
@@ -24,6 +26,7 @@ namespace TBR.View.Grid
         private bool selected;
         private TileHighlight highlight;
         private bool danger;
+        private bool previewMark;
 
         public GridPos Pos { get; private set; }
 
@@ -75,7 +78,15 @@ namespace TBR.View.Grid
             ApplyColor();
         }
 
-        // 우선순위: 선택 > 호버 > 강조 > 위험 > 기본
+        /// <summary>공격 미리보기에서 유닛이 밀려날 칸.</summary>
+        public void SetPreviewMark(bool value)
+        {
+            if (previewMark == value) return;
+            previewMark = value;
+            ApplyColor();
+        }
+
+        // 우선순위: 선택 > 호버 > 미리보기 > 강조 > 위험 > 기본
         private void ApplyColor()
         {
             if (targetRenderer == null) return;
@@ -88,7 +99,10 @@ namespace TBR.View.Grid
                 case TileHighlight.Origin: color = Color.Lerp(color, originTint, 0.5f); break;
                 case TileHighlight.MoveRange: color = Color.Lerp(color, moveRangeTint, 0.45f); break;
                 case TileHighlight.AttackRange: color = Color.Lerp(color, attackRangeTint, 0.5f); break;
+                case TileHighlight.AttackAlly: color = Color.Lerp(color, attackAllyTint, 0.55f); break;
             }
+            if (previewMark)
+                color = Color.Lerp(color, previewMarkTint, 0.55f);
             if (hovered)
                 color = Color.Lerp(color, hoverTint, 0.4f);
             if (selected)

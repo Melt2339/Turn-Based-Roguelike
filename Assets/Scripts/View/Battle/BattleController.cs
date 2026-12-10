@@ -18,7 +18,7 @@ namespace TBR.View.Battle
     /// 조작 (UI 버튼은 이후 단계에서 추가)
     ///   아군 클릭: 선택 (이동 가능하면 이동 모드, 이미 이동했으면 공격 모드)
     ///   파란 칸 클릭: 이동 → 공격할 수 있으면 자동으로 공격 모드
-    ///   빨간 칸 클릭: 공격
+    ///   빨간 칸 클릭: 공격 (보라색 칸은 아군도 피해를 입는 공격. 마우스를 올리면 결과 미리보기)
     ///   A: 이동 모드 ↔ 공격 모드 전환
     ///   우클릭: 선택 해제 / Space: 턴 종료
     /// 주황색 칸은 적이 다음 턴에 공격할 곳이다.
@@ -36,6 +36,7 @@ namespace TBR.View.Battle
         [SerializeField] private UnitsView unitsView;
         [SerializeField] private TileSelector tileSelector;
         [SerializeField] private IntentView intentView;
+        [SerializeField] private AttackPreviewView attackPreview;
         [Tooltip("적 턴 시작 전, 끝난 뒤 잠깐 멈추는 시간 (무슨 일이 일어나는지 볼 수 있게)")]
         [SerializeField] private float enemyTurnPauseSeconds = 0.4f;
 
@@ -62,6 +63,7 @@ namespace TBR.View.Battle
 
             tileSelector.TileClicked += OnTileClicked;
             tileSelector.SelectionCleared += ClearUnitSelection;
+            tileSelector.HoverChanged += OnHoverChanged;
             turns.PhaseStarted += OnPhaseStarted;
             state.BattleEnded += OnBattleEnded;
 
@@ -81,6 +83,7 @@ namespace TBR.View.Battle
             {
                 tileSelector.TileClicked -= OnTileClicked;
                 tileSelector.SelectionCleared -= ClearUnitSelection;
+                tileSelector.HoverChanged -= OnHoverChanged;
             }
             if (turns != null)
                 turns.PhaseStarted -= OnPhaseStarted;
@@ -188,11 +191,39 @@ namespace TBR.View.Battle
             {
                 attackTargets = state.GetSkillTargets(unit);
                 foreach (GridPos pos in attackTargets)
-                    Highlight(pos, TileHighlight.AttackRange);
+                {
+                    // 아군이 맞거나 밀리는 칸은 보라색으로 구분한다
+                    ActionPreview preview = state.PreviewSkill(unit, pos);
+                    bool hurtsAlly = preview != null && preview.AffectsTeam(Team.Player);
+                    Highlight(pos, hurtsAlly ? TileHighlight.AttackAlly : TileHighlight.AttackRange);
+                }
 
                 if (attackTargets.Count == 0)
                     Debug.Log($"{unit.Name}: 공격할 수 있는 대상이 없습니다.");
             }
+
+            // 모드를 바꾼 순간 이미 대상 칸을 가리키고 있을 수 있다
+            OnHoverChanged(tileSelector.HoveredPos);
+        }
+
+        /// <summary>공격 모드에서 대상 칸을 가리키면 결과를 미리 보여준다.</summary>
+        private void OnHoverChanged(GridPos? pos)
+        {
+            if (attackPreview == null)
+                return;
+
+            bool canPreview =
+                !InputLocked &&
+                selectedUnit != null &&
+                mode == Mode.Attack &&
+                pos.HasValue &&
+                attackTargets != null &&
+                attackTargets.Contains(pos.Value);
+
+            if (canPreview)
+                attackPreview.Show(state, state.PreviewSkill(selectedUnit, pos.Value));
+            else
+                attackPreview.Hide();
         }
 
         private void Highlight(GridPos pos, TileHighlight kind)
@@ -212,6 +243,9 @@ namespace TBR.View.Battle
 
         private void ClearUnitSelection()
         {
+            if (attackPreview != null)
+                attackPreview.Hide();
+
             foreach (TileView view in highlightedTiles)
                 view.SetHighlight(TileHighlight.None);
             highlightedTiles.Clear();

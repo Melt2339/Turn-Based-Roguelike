@@ -11,6 +11,9 @@ namespace TBR.View.Grid
         MoveRange,
 
         /// <summary>공격할 수 있는 칸.</summary>
-        AttackRange
+        AttackRange,
+
+        /// <summary>공격할 수 있지만 아군이 피해를 입거나 밀리는 칸.</summary>
+        AttackAlly
     }
 }

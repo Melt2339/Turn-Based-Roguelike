@@ -71,6 +71,15 @@ namespace TBR.Logic.Battle
             return SpawnUnit(new UnitData(name, maxHp, moveRange), team, pos);
         }
 
+        /// <summary>Id로 유닛 찾기 (죽은 유닛 포함). 복사본과 원본은 같은 Id를 쓴다.</summary>
+        public Unit FindUnit(int id)
+        {
+            foreach (Unit unit in units)
+                if (unit.Id == id)
+                    return unit;
+            return null;
+        }
+
         /// <summary>살아 있는 유닛만 반환한다.</summary>
         public Unit GetUnitAt(GridPos pos)
         {
@@ -124,6 +133,61 @@ namespace TBR.Logic.Battle
 
             UpdateOutcome();
             return true;
+        }
+
+        // ---------- 복사와 미리보기 ----------
+
+        /// <summary>
+        /// 완전히 독립된 복사본. 유닛 Id·위치·체력·행동 여부·예고·승패까지 같고, 이벤트 구독은 복사되지 않는다.
+        /// 복사본을 바꿔도 원본은 그대로다. (공격 미리보기, 이후 되돌리기에 사용)
+        /// </summary>
+        public BattleState Clone()
+        {
+            var copy = new BattleState(Grid.Clone())
+            {
+                nextUnitId = nextUnitId,
+                Outcome = Outcome
+            };
+
+            foreach (Unit unit in units)
+            {
+                var clone = new Unit(unit.Id, unit.Data, unit.Team, unit.Pos)
+                {
+                    Hp = unit.Hp,
+                    HasMoved = unit.HasMoved,
+                    HasActed = unit.HasActed
+                };
+                copy.units.Add(clone);
+                if (clone.IsAlive)
+                    copy.occupancy[clone.Pos] = clone;
+            }
+
+            foreach (EnemyIntent intent in intents.Values)
+            {
+                Unit owner = copy.FindUnit(intent.Unit.Id);
+                copy.intents[owner.Id] = new EnemyIntent(owner, intent.Direction, intent.Distance);
+            }
+
+            return copy;
+        }
+
+        /// <summary>
+        /// 스킬을 실제로 쓰지 않고 결과만 계산한다. 원본 상태는 바뀌지 않는다.
+        /// 쓸 수 없는 스킬·대상이면 null.
+        /// </summary>
+        public ActionPreview PreviewSkill(Unit unit, GridPos target)
+        {
+            if (unit == null || !CanAct(unit))
+                return null;
+
+            BattleState copy = Clone();
+            ActionResult captured = null;
+            copy.SkillUsed += result => captured = result;
+
+            if (!copy.TryUseSkill(copy.FindUnit(unit.Id), target) || captured == null)
+                return null;
+
+            return ActionPreview.Build(this, captured);
         }
 
         // ---------- 적 공격 예고 ----------

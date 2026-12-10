@@ -26,6 +26,9 @@ namespace TBR.View.Grid
         /// <summary>선택이 해제됐을 때.</summary>
         public event Action SelectionCleared;
 
+        /// <summary>마우스가 가리키는 칸이 바뀌었을 때. 칸 밖이면 null.</summary>
+        public event Action<GridPos?> HoverChanged;
+
         public GridPos? HoveredPos => hovered != null ? hovered.Pos : (GridPos?)null;
         public GridPos? SelectedPos => selected != null ? selected.Pos : (GridPos?)null;
 
@@ -78,6 +81,8 @@ namespace TBR.View.Grid
 
             if (hovered != null)
                 hovered.SetHovered(true);
+
+            HoverChanged?.Invoke(HoveredPos);
         }
 
         private TileView RaycastTile(Vector2 screenPos)

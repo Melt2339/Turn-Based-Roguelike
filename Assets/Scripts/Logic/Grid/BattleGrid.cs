@@ -85,6 +85,16 @@ namespace TBR.Logic.Grid
             }
         }
 
+        /// <summary>칸 종류까지 똑같은 독립된 복사본. 이벤트 구독은 복사되지 않는다.</summary>
+        public BattleGrid Clone()
+        {
+            var copy = new BattleGrid(Width, Height);
+            for (int x = 0; x < Width; x++)
+                for (int y = 0; y < Height; y++)
+                    copy.tiles[x, y].Type = tiles[x, y].Type;
+            return copy;
+        }
+
         /// <summary>
         /// 문자열로 맵을 만든다. 첫 줄이 가장 위쪽(Y가 가장 큰 줄)이다.
         /// '.' 바닥, '#' 벽, '_' 낭떠러지.

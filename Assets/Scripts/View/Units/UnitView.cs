@@ -74,7 +74,24 @@ namespace TBR.View.Units
         public void SetHpText(int hp)
         {
             if (hpLabel != null && Model != null)
+            {
                 hpLabel.text = $"{hp}/{Model.MaxHp}";
+                hpLabel.color = Color.white;
+            }
+        }
+
+        /// <summary>공격 미리보기: "현재 → 이후" 체력. 죽으면 빨간색.</summary>
+        public void ShowPreview(int hpBefore, int hpAfter)
+        {
+            if (hpLabel == null) return;
+            hpLabel.text = $"{hpBefore} → {hpAfter}";
+            hpLabel.color = hpAfter <= 0 ? new Color(1f, 0.25f, 0.25f) : new Color(1f, 0.9f, 0.3f);
+        }
+
+        public void ClearPreview()
+        {
+            if (Model != null)
+                SetHpText(Model.Hp);
         }
 
         // ---------- 연출 (UnitsView가 순서대로 실행) ----------
