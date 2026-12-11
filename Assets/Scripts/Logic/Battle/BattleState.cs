@@ -71,6 +71,9 @@ namespace TBR.Logic.Battle
         /// <summary>방어선이 바뀌었을 때 (새 값).</summary>
         public event Action<int> DefenseChanged;
 
+        /// <summary>낙석이 떨어지기 시작할 때 (떨어지는 칸 전체). 결과는 이어서 EnvironmentResolved로 나간다.</summary>
+        public event Action<IReadOnlyList<GridPos>> RockfallStarted;
+
         /// <summary>유닛의 행동이 아닌 일(증원이 막혀 깔림 등)로 생긴 전투 결과.</summary>
         public event Action<IReadOnlyList<CombatEvent>> EnvironmentResolved;
 
@@ -393,6 +396,8 @@ namespace TBR.Logic.Battle
             List<Rockfall> falling = rockfalls.Where(r => r.Turn == Turn).ToList();
             if (falling.Count == 0)
                 return;
+
+            RockfallStarted?.Invoke(falling.SelectMany(r => r.Tiles).Distinct().ToList());
 
             var log = new List<CombatEvent>();
             foreach (Rockfall rockfall in falling)

@@ -4,6 +4,7 @@ using TBR.Logic.Battle;
 using TBR.Logic.Combat;
 using TBR.Logic.Grid;
 using TBR.Logic.Units;
+using TBR.View.Fx;
 using TBR.View.Grid;
 using UnityEngine;
 
@@ -19,6 +20,13 @@ namespace TBR.View.Units
         [SerializeField] private GridView gridView;
         [Tooltip("프리팹 기준점이 유닛 중앙이라면 바닥에서 올릴 높이")]
         [SerializeField] private float groundOffset = 0.6f;
+        [Tooltip("비워 두면 실행 시 같은 오브젝트에 자동으로 붙인다")]
+        [SerializeField] private BattleFx fx;
+
+        [Header("피해 숫자 색")]
+        [SerializeField] private Color allyDamageColor = new Color(1f, 0.35f, 0.3f);
+        [SerializeField] private Color enemyDamageColor = new Color(1f, 0.9f, 0.45f);
+        [SerializeField] private Color buildingDamageColor = new Color(0.75f, 0.8f, 0.95f);
 
         private readonly Dictionary<int, UnitView> views = new Dictionary<int, UnitView>();
         private readonly Queue<IEnumerator> playQueue = new Queue<IEnumerator>();
@@ -33,6 +41,8 @@ namespace TBR.View.Units
         {
             Unbind();
             state = battleState;
+            if (fx == null)
+                fx = GetComponent<BattleFx>() ?? gameObject.AddComponent<BattleFx>();
 
             initialUnitsCreated = false;
             foreach (Unit unit in state.Units)
@@ -44,6 +54,7 @@ namespace TBR.View.Units
             state.UnitMoveUndone += OnUnitMoveUndone;
             state.SkillUsed += OnSkillUsed;
             state.EnvironmentResolved += OnEnvironmentResolved;
+            state.RockfallStarted += OnRockfallStarted;
         }
 
         private void OnDestroy()
@@ -59,6 +70,7 @@ namespace TBR.View.Units
             state.UnitMoveUndone -= OnUnitMoveUndone;
             state.SkillUsed -= OnSkillUsed;
             state.EnvironmentResolved -= OnEnvironmentResolved;
+            state.RockfallStarted -= OnRockfallStarted;
             state = null;
         }
 
@@ -99,7 +111,16 @@ namespace TBR.View.Units
         {
             if (view == null) yield break;
             view.SetVisible(true);
-            yield return view.HitFlash(view.Model.Hp);
+            yield return view.DropIn();
+            fx.Shake(0.08f, 0.12f);
+        }
+
+        private void OnRockfallStarted(IReadOnlyList<GridPos> tiles)
+        {
+            var points = new List<Vector3>(tiles.Count);
+            foreach (GridPos pos in tiles)
+                points.Add(gridView.GridToWorld(pos));
+            Enqueue(fx.Rockfall(points));
         }
 
         private void OnEnvironmentResolved(IReadOnlyList<CombatEvent> events)
@@ -138,10 +159,44 @@ namespace TBR.View.Units
 
         private IEnumerator PlayAction(ActionResult result)
         {
+            Vector3 from = ToWorld(result.From);
+            Vector3 target = ToWorld(result.Target);
             if (views.TryGetValue(result.Attacker.Id, out UnitView attacker))
-                yield return attacker.Lunge(ToWorld(result.Target));
+                yield return attacker.Lunge(target);
 
+            yield return PlaySkillEffect(result, from, target);
             yield return PlayEvents(result.Events);
+        }
+
+        /// <summary>스킬 형태마다 날아가는 효과. 맞는 칸 계산은 Logic과 같은 함수를 쓴다.</summary>
+        private IEnumerator PlaySkillEffect(ActionResult result, Vector3 from, Vector3 target)
+        {
+            SkillData skill = result.Skill;
+            if (skill == null) yield break;
+
+            GridPos dir = new GridPos(System.Math.Sign(result.Target.X - result.From.X), System.Math.Sign(result.Target.Y - result.From.Y));
+            switch (skill.Shape)
+            {
+                case SkillShape.Projectile:
+                    yield return fx.Projectile(from, target);
+                    break;
+                case SkillShape.Artillery:
+                    yield return fx.Lob(from, target);
+                    break;
+                case SkillShape.Sweep:
+                {
+                    Vector3 side = ToWorld(result.Target + new GridPos(dir.Y, dir.X)) - target;
+                    yield return fx.Sweep(from, target, side);
+                    break;
+                }
+                case SkillShape.Beam:
+                {
+                    List<GridPos> line = SkillTargeting.GetAffectedTiles(state, skill, result.From, dir, 0);
+                    Vector3 end = line.Count > 0 ? ToWorld(line[line.Count - 1]) : target;
+                    yield return fx.Beam(from, end);
+                    break;
+                }
+            }
         }
 
         private IEnumerator PlayEvents(IReadOnlyList<CombatEvent> events)
@@ -154,22 +209,48 @@ namespace TBR.View.Units
                 switch (e.Type)
                 {
                     case CombatEventType.Damaged:
+                        ShowDamage(e, view);
                         yield return view.HitFlash(e.HpAfter);
                         break;
                     case CombatEventType.Pushed:
                         yield return view.PushTo(ToWorld(e.To));
                         break;
                     case CombatEventType.Bumped:
+                        fx.Shake(0.1f, 0.12f);
                         yield return view.Bump(ToWorld(e.To));
                         break;
                     case CombatEventType.Fell:
                         yield return view.FallInto(ToWorld(e.To));
+                        fx.Shake(0.12f, 0.15f);
                         break;
                     case CombatEventType.Died:
-                        yield return view.Die();
+                        if (e.Unit.Data.IsBarrel)
+                        {
+                            // 폭발 통: 터지는 효과가 먼저, 이어지는 주변 피해 이벤트는 그 뒤에 재생된다
+                            view.SetVisible(false);
+                            yield return fx.Explosion(view.transform.position);
+                        }
+                        else
+                        {
+                            yield return view.Die();
+                        }
                         break;
                 }
             }
+        }
+
+        private void ShowDamage(CombatEvent e, UnitView view)
+        {
+            Unit unit = e.Unit;
+            if (unit.Data.IsBarrel)
+                return;
+
+            Vector3 at = view.transform.position + Vector3.up * 1.1f;
+            if (unit.Data.IsBuilding)
+                fx.Popup(at, "방어선 -1", buildingDamageColor);
+            else
+                fx.Popup(at, $"-{e.Amount}", unit.IsFriendlyToPlayer ? allyDamageColor : enemyDamageColor);
+            fx.ShakeForDamage(e.Amount);
         }
 
         private IEnumerator RefreshRoutine()

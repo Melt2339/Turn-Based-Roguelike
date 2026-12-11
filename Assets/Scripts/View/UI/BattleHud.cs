@@ -22,6 +22,8 @@ namespace TBR.View.UI
         private Font font;
         private Text statusText;
         private Text hintText;
+        private Text bannerText;
+        private Coroutine bannerRoutine;
         private Button endTurnButton;
         private Button undoButton;
         private GameObject panelRoot;
@@ -184,7 +186,39 @@ namespace TBR.View.UI
 
             BuildPanel(root);
             BuildCardPanel(root);
+            bannerText = CreateText(root, "Banner", 64, TextAnchor.MiddleCenter);
+            Place(bannerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1200, 120));
+            bannerText.fontStyle = FontStyle.Bold;
+            bannerText.raycastTarget = false;
+            bannerText.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3, -3);
+            bannerText.gameObject.SetActive(false);
+
             BuildConfirm(root); // 다른 창보다 위에 그려지도록 마지막에 만든다
+        }
+
+        /// <summary>화면 가운데에 잠깐 떴다 사라지는 큰 글씨 (턴 시작 알림 등). 클릭을 막지 않는다.</summary>
+        public void ShowBanner(string text, Color color)
+        {
+            if (bannerRoutine != null)
+                StopCoroutine(bannerRoutine);
+            bannerRoutine = StartCoroutine(BannerRoutine(text, color));
+        }
+
+        private System.Collections.IEnumerator BannerRoutine(string text, Color color)
+        {
+            bannerText.text = text;
+            bannerText.gameObject.SetActive(true);
+            const float fadeIn = 0.15f, hold = 0.6f, fadeOut = 0.35f;
+            for (float t = 0f; t < fadeIn + hold + fadeOut; t += Time.deltaTime)
+            {
+                float alpha = t < fadeIn ? t / fadeIn : t < fadeIn + hold ? 1f : 1f - (t - fadeIn - hold) / fadeOut;
+                float scale = t < fadeIn ? Mathf.Lerp(1.3f, 1f, t / fadeIn) : 1f;
+                bannerText.color = new Color(color.r, color.g, color.b, alpha);
+                bannerText.rectTransform.localScale = Vector3.one * scale;
+                yield return null;
+            }
+            bannerText.gameObject.SetActive(false);
+            bannerRoutine = null;
         }
 
         /// <summary>예/아니오 확인 창. 다른 창 위에 뜨고, 아니오를 누르면 아래 창은 그대로 남는다.</summary>

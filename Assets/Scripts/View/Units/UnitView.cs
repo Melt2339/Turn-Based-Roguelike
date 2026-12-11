@@ -182,6 +182,13 @@ namespace TBR.View.Units
             yield return Tween(peak, start, 0.1f);
         }
 
+        /// <summary>전투 중 등장(증원): 위에서 떨어져 내려앉는다.</summary>
+        public IEnumerator DropIn()
+        {
+            Vector3 ground = transform.position;
+            yield return Tween(ground + Vector3.up * 4f, ground, 0.25f);
+        }
+
         /// <summary>되돌리기: 애니메이션 없이 바로 그 자리로.</summary>
         public IEnumerator SnapTo(Vector3 targetWorld)
         {

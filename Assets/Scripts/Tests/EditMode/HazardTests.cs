@@ -133,6 +133,42 @@ namespace TBR.Tests
             Assert.AreEqual(0, state.PendingRockfalls.Count);
         }
 
+        // ---------- 연출용 정보 (7-1) ----------
+
+        [Test]
+        public void 낙석이_떨어질_때_칸_목록을_먼저_알린다()
+        {
+            var state = Battle("....");
+            Spawn(state, Team.Player, 0, 0, hp: 9, move: 0);
+            Spawn(state, Team.Enemy, 3, 0, hp: 9, move: 0);
+            state.AddRockfall(Rockfall.Line(1, new GridPos(1, 0), new GridPos(2, 0), 3));
+            var turns = new TurnManager(state);
+            turns.StartBattle();
+            IReadOnlyList<GridPos> announced = null;
+            state.RockfallStarted += tiles => announced = tiles;
+
+            turns.EndPlayerTurn();
+            EnemyTurn.Execute(state);
+
+            CollectionAssert.AreEquivalent(new[] { new GridPos(1, 0), new GridPos(2, 0) }, announced);
+        }
+
+        [Test]
+        public void 공격_결과에는_공격한_순간의_위치가_남는다()
+        {
+            // 적이 예고 공격 후 다음 턴 계획으로 이동해도, 연출은 공격한 자리에서 시작해야 한다
+            var state = Battle(".....");
+            Spawn(state, Team.Player, 1, 0, hp: 9, move: 0);
+            Unit slime = Spawn(state, Team.Enemy, 0, 0, Tackle, move: 3);
+            state.SetIntent(slime, GridPos.Right);
+            ActionResult attack = null;
+            state.SkillUsed += result => attack = attack ?? result;
+
+            EnemyTurn.Execute(state);
+
+            Assert.AreEqual(new GridPos(0, 0), attack.From);
+        }
+
         [Test]
         public void 낙석_줄은_가로나_세로만_되고_양_끝을_포함한다()
         {

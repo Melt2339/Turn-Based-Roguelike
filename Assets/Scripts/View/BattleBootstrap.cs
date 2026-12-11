@@ -92,6 +92,7 @@ namespace TBR.View
             if (hud == null || run == null) return;
 
             hud.SetStatus(BuildStatus());
+            AnnouncePhaseChange();
             battleController.InputBlocked = hud.IsConfirmOpen;
             hud.SetButtonStates(battleController.CanEndTurn, battleController.CanUndo);
             hud.SetUndoNote(battleController.UndoNote);
@@ -233,6 +234,22 @@ namespace TBR.View
         }
 
         // ---------- 판 종료 ----------
+
+        private TurnPhase lastAnnouncedPhase = TurnPhase.NotStarted;
+
+        /// <summary>턴이 바뀌면 화면 가운데에 크게 알린다 (7-1 손맛 연출).</summary>
+        private void AnnouncePhaseChange()
+        {
+            TurnPhase phase = battle != null && battle.Outcome == BattleOutcome.Ongoing ? battleController.Phase : TurnPhase.NotStarted;
+            if (phase == lastAnnouncedPhase)
+                return;
+            lastAnnouncedPhase = phase;
+
+            if (phase == TurnPhase.Player)
+                hud.ShowBanner($"{battleController.TurnNumber}턴 · 내 차례", new Color(0.55f, 0.8f, 1f));
+            else if (phase == TurnPhase.Enemy)
+                hud.ShowBanner("적 차례", new Color(1f, 0.5f, 0.4f));
+        }
 
         /// <summary>판이 방금 끝났을 때 한 번만 호출: 저장을 지우고 플레이 기록을 남긴다.</summary>
         private void EndRun()

@@ -10,6 +10,11 @@ namespace TBR.Logic.Combat
         public Unit Attacker { get; }
         public SkillData Skill { get; }
         public GridPos Target { get; }
+
+        /// <summary>
+        /// 공격한 순간 공격자의 위치. 연출은 나중에 재생되는데 그사이 Logic의 공격자가 움직였을 수 있으므로 따로 남긴다.
+        /// </summary>
+        public GridPos From { get; }
         public IReadOnlyList<CombatEvent> Events { get; }
 
         public ActionResult(Unit attacker, SkillData skill, GridPos target, IReadOnlyList<CombatEvent> events)
@@ -17,6 +22,7 @@ namespace TBR.Logic.Combat
             Attacker = attacker;
             Skill = skill;
             Target = target;
+            From = attacker.Pos;
             Events = events;
         }
     }
