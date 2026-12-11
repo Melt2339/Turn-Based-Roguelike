@@ -118,7 +118,7 @@ namespace TBR.Tests
                 new[] { "....", "....", "...." },
                 new[] { new GridPos(0, 0) },
                 new[] { new UnitPlacement(new UnitData("허수아비", 1, 0), new GridPos(2, 0)) },
-                buildings: new[] { new GridPos(0, 2) });
+                buildings: new[] { new UnitPlacement(RunRules.Building, new GridPos(0, 2)) });
             var run = new RunState(new[] { knight }, new[] { RunNode.ForBattle(setup), RunNode.ForBattle(setup) });
 
             BattleState battle = run.StartBattle();
@@ -155,6 +155,26 @@ namespace TBR.Tests
             Assert.AreEqual(1, run.Defense);
             Assert.AreEqual(RunOutcome.Ongoing, run.Outcome);
             Assert.AreEqual("방어선 -99", RunEffect.Defense(-99).Describe());
+        }
+
+        [Test]
+        public void 여러_층_건물은_맞을_때마다_한_층씩_무너지고_그때마다_방어선이_깎인다()
+        {
+            var state = Battle("....");
+            state.SetDefense(5);
+            Spawn(state, Team.Player, 0, 0);
+            Spawn(state, Team.Enemy, 3, 0);
+            Unit tower = state.SpawnUnit(RunRules.CreateBuilding(2), Team.Neutral, new GridPos(1, 0));
+
+            Damage(state, tower, 9);
+            Assert.IsTrue(tower.IsAlive, "2층 건물은 한 번 맞아도 남는다");
+            Assert.AreEqual(4, state.Defense);
+
+            Damage(state, tower, 9);
+            Assert.IsFalse(tower.IsAlive);
+            Assert.AreEqual(3, state.Defense);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => RunRules.CreateBuilding(RunRules.MaxBuildingFloors + 1));
         }
 
         // ---------- 버티기 ----------

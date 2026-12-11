@@ -58,6 +58,29 @@ namespace TBR.Logic.Combat
                     break;
                 }
 
+                case SkillShape.Sweep:
+                case SkillShape.Beam:
+                {
+                    // 범위 안 유닛을 먼저 모두 모은 뒤 피해 → (휩쓸기만) 밀기. 처리 중 위치가 바뀌어도 대상이 흔들리지 않게
+                    GridPos dir = DirectionOf(attacker.Pos, target);
+                    var victims = new List<Unit>();
+                    foreach (GridPos pos in SkillTargeting.GetAffectedTiles(state, skill, attacker.Pos, dir, 0))
+                    {
+                        Unit unit = state.GetUnitAt(pos);
+                        if (unit != null && unit != attacker)
+                            victims.Add(unit);
+                    }
+
+                    foreach (Unit victim in victims)
+                        state.ApplyDamage(victim, skill.Damage, log);
+
+                    if (skill.Shape == SkillShape.Sweep)
+                        foreach (Unit victim in victims)
+                            if (victim.IsAlive)
+                                Push(state, victim, dir, log);
+                    break;
+                }
+
                 default:
                     throw new ArgumentOutOfRangeException(nameof(skill), skill.Shape, "처리하지 않은 스킬 형태");
             }

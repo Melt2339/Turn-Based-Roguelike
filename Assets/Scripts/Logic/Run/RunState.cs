@@ -115,8 +115,8 @@ namespace TBR.Logic.Run
                 membersByUnitId[unit.Id] = member;
             }
 
-            foreach (GridPos building in setup.Buildings)
-                state.SpawnUnit(RunRules.Building, Team.Neutral, building);
+            foreach (UnitPlacement building in setup.Buildings)
+                state.SpawnUnit(building.Data, Team.Neutral, building.Pos);
 
             // 중요 인물은 파티가 아니므로 카드 효과(아군 강화)를 받지 않고, 체력도 다음 전투로 이어지지 않는다
             if (setup.Vip != null)

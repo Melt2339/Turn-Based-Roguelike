@@ -47,5 +47,5 @@ MonoBehaviour:
     definition: {fileID: 11400000, guid: 1a76dbf2675446f1aa62f3aebf6cde1e, type: 2}
     position: {x: 0, y: 7}
   - turn: 3
-    definition: {fileID: 11400000, guid: 6e8b8aa0d05246f19d56c5044393174f, type: 2}
+    definition: {fileID: 11400000, guid: 5e267c28443b4e1598fb774874df217c, type: 2}
     position: {x: 7, y: 7}

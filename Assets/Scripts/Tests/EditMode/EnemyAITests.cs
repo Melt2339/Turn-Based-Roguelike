@@ -140,6 +140,41 @@ namespace TBR.Tests
             Assert.AreEqual(player.Pos, state.GetIntent(bat).FindImpact(state), "박쥐 공격이 여전히 플레이어에게 닿아야 한다");
         }
 
+        // 2026-12-11 플레이 버그: 벽 너머에 건물이 있으면 직선 거리가 가까워서 벽 앞에 붙은 채 벽만 쳤다
+
+        private static BattleState WallBetween(out Unit slime, int slimeMove)
+        {
+            // 슬라임(2,2)과 건물(2,0) 사이가 벽으로 막혀 있다. 돌아가려면 양옆 끝으로 가야 한다
+            var state = Battle(
+                ".....",
+                ".###.",
+                ".....");
+            state.SpawnUnit(TBR.Logic.Run.RunRules.Building, Team.Neutral, new GridPos(2, 0));
+            slime = Spawn(state, Team.Enemy, 2, 2, Tackle, move: slimeMove);
+            return state;
+        }
+
+        [Test]
+        public void AI는_벽_너머_대상에게_벽을_돌아서_다가간다()
+        {
+            BattleState state = WallBetween(out Unit slime, slimeMove: 2);
+
+            EnemyAI.PlanTurn(state, allowMove: true);
+
+            Assert.IsTrue(slime.Pos == new GridPos(0, 2) || slime.Pos == new GridPos(4, 2),
+                $"벽을 돌아가는 길로 가야 한다 (지금 {slime.Pos})");
+        }
+
+        [Test]
+        public void AI는_아무것도_맞지_않는_공격은_예고하지_않는다()
+        {
+            BattleState state = WallBetween(out Unit slime, slimeMove: 0);
+
+            EnemyAI.PlanTurn(state, allowMove: true);
+
+            Assert.IsNull(state.GetIntent(slime), "벽이나 빈칸을 치는 예고는 하지 않는다");
+        }
+
         [Test]
         public void 적_턴은_예고_실행_후_새로_예고한다()
         {

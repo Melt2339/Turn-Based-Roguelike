@@ -36,7 +36,8 @@ namespace TBR.Logic.Run
         public IReadOnlyList<GridPos> PlayerStarts { get; }
         public IReadOnlyList<UnitPlacement> Enemies { get; }
         public BattleObjective Objective { get; }
-        public IReadOnlyList<GridPos> Buildings { get; }
+        /// <summary>건물 배치 (층수는 UnitData 체력 = RunRules.CreateBuilding).</summary>
+        public IReadOnlyList<UnitPlacement> Buildings { get; }
 
         /// <summary>호위 전투의 중요 인물. 없으면 null.</summary>
         public UnitPlacement Vip { get; }
@@ -44,14 +45,14 @@ namespace TBR.Logic.Run
         public IReadOnlyList<Reinforcement> Reinforcements { get; }
 
         public BattleSetup(IReadOnlyList<string> mapRows, IReadOnlyList<GridPos> playerStarts, IReadOnlyList<UnitPlacement> enemies,
-            BattleObjective objective = null, IReadOnlyList<GridPos> buildings = null,
+            BattleObjective objective = null, IReadOnlyList<UnitPlacement> buildings = null,
             UnitPlacement vip = null, IReadOnlyList<Reinforcement> reinforcements = null)
         {
             MapRows = mapRows ?? throw new ArgumentNullException(nameof(mapRows));
             PlayerStarts = playerStarts ?? throw new ArgumentNullException(nameof(playerStarts));
             Enemies = enemies ?? throw new ArgumentNullException(nameof(enemies));
             Objective = objective ?? BattleObjective.Eliminate();
-            Buildings = buildings ?? Array.Empty<GridPos>();
+            Buildings = buildings ?? Array.Empty<UnitPlacement>();
             Vip = vip;
             Reinforcements = reinforcements ?? Array.Empty<Reinforcement>();
 
@@ -63,7 +64,9 @@ namespace TBR.Logic.Run
                 throw new ArgumentException("호위 전투에는 중요 인물이 필요합니다.", nameof(vip));
             if (vip != null && !vip.Data.IsVip)
                 throw new ArgumentException($"{vip.Data.Name}: 중요 인물 자리에는 역할이 Vip인 유닛만 둘 수 있습니다.", nameof(vip));
-            if (Buildings.Distinct().Count() != Buildings.Count)
+            if (Buildings.Any(b => !b.Data.IsBuilding))
+                throw new ArgumentException("건물 자리에는 역할이 Building인 유닛만 둘 수 있습니다.", nameof(buildings));
+            if (Buildings.Select(b => b.Pos).Distinct().Count() != Buildings.Count)
                 throw new ArgumentException("같은 칸에 건물이 두 개 있습니다.", nameof(buildings));
         }
     }

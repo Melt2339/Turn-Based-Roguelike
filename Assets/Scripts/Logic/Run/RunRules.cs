@@ -22,7 +22,21 @@ namespace TBR.Logic.Run
         /// <summary>방어선 최대치 (카드로 올릴 수 있는 한계).</summary>
         public const int MaxDefense = 7;
 
-        /// <summary>건물 데이터. 체력 1 = 한 번 맞으면 무너진다. 기획 데이터가 아니라 규칙이므로 코드에 둔다.</summary>
-        public static readonly UnitData Building = new UnitData("건물", 1, 0, null, UnitRole.Building);
+        /// <summary>건물 층수 상한. 1층 = 체력 1 (한 번 맞으면 무너짐).</summary>
+        public const int MaxBuildingFloors = 3;
+
+        /// <summary>1층 건물. 기획 데이터가 아니라 규칙이므로 코드에 둔다.</summary>
+        public static readonly UnitData Building = CreateBuilding(1);
+
+        /// <summary>
+        /// 층수만큼 체력을 가진 건물. 한 번 맞을 때마다 1층씩 무너지고 방어선이 1 깎인다.
+        /// 여러 층 건물은 한 번 맞아도 남아 있어서, 전투 끝까지 지킬 대상이 사라지지 않게 한다.
+        /// </summary>
+        public static UnitData CreateBuilding(int floors)
+        {
+            if (floors < 1 || floors > MaxBuildingFloors)
+                throw new System.ArgumentOutOfRangeException(nameof(floors), $"건물은 1~{MaxBuildingFloors}층입니다.");
+            return new UnitData("건물", floors, 0, null, UnitRole.Building);
+        }
     }
 }

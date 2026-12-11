@@ -19,6 +19,14 @@ namespace TBR.View.Data
         }
 
         [Serializable]
+        public struct BuildingEntry
+        {
+            public Vector2Int position;
+            [Tooltip("층수 = 체력. 한 번 맞을 때마다 1층씩 무너지고 방어선 -1 (1~3층)")]
+            [Range(1, RunRules.MaxBuildingFloors)] public int floors;
+        }
+
+        [Serializable]
         public struct ReinforcementEntry
         {
             [Tooltip("이 번호의 적 턴이 끝날 때 등장 (그 턴의 내 차례 동안 등장 칸이 표시됨)")]
@@ -59,7 +67,7 @@ namespace TBR.View.Data
         [SerializeField] private Vector2Int vipStart;
 
         [Header("지켜야 할 건물 (맞으면 방어선 -1)")]
-        [SerializeField] private Vector2Int[] buildings = Array.Empty<Vector2Int>();
+        [SerializeField] private BuildingEntry[] buildings = Array.Empty<BuildingEntry>();
 
         [Header("증원")]
         [SerializeField] private ReinforcementEntry[] reinforcements = Array.Empty<ReinforcementEntry>();
@@ -95,7 +103,7 @@ namespace TBR.View.Data
                 playerStarts.Select(ToPos).ToArray(),
                 enemies.Select(e => new UnitPlacement(e.definition.ToData(), ToPos(e.position))).ToArray(),
                 battleObjective,
-                buildings.Select(ToPos).ToArray(),
+                buildings.Select(b => new UnitPlacement(RunRules.CreateBuilding(Math.Max(1, b.floors)), ToPos(b.position))).ToArray(),
                 vipPlacement,
                 reinforcements.Select(r => new Reinforcement(r.turn, r.definition.ToData(), ToPos(r.position))).ToArray());
         }
