@@ -44,9 +44,15 @@ namespace TBR.Logic.Run
 
         public IReadOnlyList<Reinforcement> Reinforcements { get; }
 
+        /// <summary>폭발 통 위치.</summary>
+        public IReadOnlyList<GridPos> Barrels { get; }
+
+        public IReadOnlyList<Rockfall> Rockfalls { get; }
+
         public BattleSetup(IReadOnlyList<string> mapRows, IReadOnlyList<GridPos> playerStarts, IReadOnlyList<UnitPlacement> enemies,
             BattleObjective objective = null, IReadOnlyList<UnitPlacement> buildings = null,
-            UnitPlacement vip = null, IReadOnlyList<Reinforcement> reinforcements = null)
+            UnitPlacement vip = null, IReadOnlyList<Reinforcement> reinforcements = null,
+            IReadOnlyList<GridPos> barrels = null, IReadOnlyList<Rockfall> rockfalls = null)
         {
             MapRows = mapRows ?? throw new ArgumentNullException(nameof(mapRows));
             PlayerStarts = playerStarts ?? throw new ArgumentNullException(nameof(playerStarts));
@@ -55,6 +61,8 @@ namespace TBR.Logic.Run
             Buildings = buildings ?? Array.Empty<UnitPlacement>();
             Vip = vip;
             Reinforcements = reinforcements ?? Array.Empty<Reinforcement>();
+            Barrels = barrels ?? Array.Empty<GridPos>();
+            Rockfalls = rockfalls ?? Array.Empty<Rockfall>();
 
             if (Objective.Type == ObjectiveType.Eliminate && enemies.Count == 0)
                 throw new ArgumentException("적 전멸 전투인데 적이 없습니다.", nameof(enemies));

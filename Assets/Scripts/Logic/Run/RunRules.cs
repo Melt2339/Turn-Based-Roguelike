@@ -25,6 +25,15 @@ namespace TBR.Logic.Run
         /// <summary>건물 층수 상한. 1층 = 체력 1 (한 번 맞으면 무너짐).</summary>
         public const int MaxBuildingFloors = 3;
 
+        /// <summary>폭발 통이 터질 때 주변 4칸 피해.</summary>
+        public const int ExplosionDamage = 3;
+
+        /// <summary>낙석 기본 피해 (전투 데이터에서 바꿀 수 있음).</summary>
+        public const int RockfallDamage = 3;
+
+        /// <summary>폭발 통. 체력 1 = 어떤 피해든 한 번 맞으면 터진다.</summary>
+        public static readonly UnitData Barrel = new UnitData("폭발 통", 1, 0, null, UnitRole.Barrel);
+
         /// <summary>1층 건물. 기획 데이터가 아니라 규칙이므로 코드에 둔다.</summary>
         public static readonly UnitData Building = CreateBuilding(1);
 

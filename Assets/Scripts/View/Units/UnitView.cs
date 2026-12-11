@@ -18,6 +18,7 @@ namespace TBR.View.Units
         [SerializeField] private Color enemyColor = new Color(0.9f, 0.3f, 0.25f);
         [SerializeField] private Color buildingColor = new Color(0.62f, 0.62f, 0.66f);
         [SerializeField] private Color vipColor = new Color(1f, 0.8f, 0.25f);
+        [SerializeField] private Color barrelColor = new Color(0.85f, 0.4f, 0.1f);
         [SerializeField, Range(0f, 1f)] private float exhaustedDarken = 0.5f;
 
         [Header("연출 속도")]
@@ -30,6 +31,7 @@ namespace TBR.View.Units
         [SerializeField] private float labelSize = 0.08f;
 
         private static Mesh cubeMesh;
+        private static Mesh cylinderMesh;
         private MaterialPropertyBlock block;
         private bool exhausted;
         private bool flashing;
@@ -65,6 +67,8 @@ namespace TBR.View.Units
             transform.position = worldPos;
             if (unit.Data.IsBuilding)
                 MakeBuildingShape();
+            else if (unit.Data.IsBarrel)
+                MakeBarrelShape();
             SetHpText(unit.Hp);
             ApplyColor();
         }
@@ -93,6 +97,27 @@ namespace TBR.View.Units
                 capsule.enabled = false;
                 targetRenderer.gameObject.AddComponent<BoxCollider>();
             }
+        }
+
+        /// <summary>폭발 통은 낮고 굵은 원통 (임시 표시).</summary>
+        private void MakeBarrelShape()
+        {
+            if (targetRenderer == null) return;
+            var meshFilter = targetRenderer.GetComponent<MeshFilter>();
+            if (meshFilter == null) return;
+
+            if (cylinderMesh == null)
+            {
+                GameObject temp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                cylinderMesh = temp.GetComponent<MeshFilter>().sharedMesh;
+                Destroy(temp);
+            }
+            meshFilter.sharedMesh = cylinderMesh;
+            // 원통 메시는 캡슐과 높이(2)가 같다. 높이를 절반으로 줄이면 아래가 뜨므로,
+            // 줄어든 반높이(= 새 세로 배율)만큼 내려 바닥에 붙인다
+            Transform shape = targetRenderer.transform;
+            shape.localScale = Vector3.Scale(shape.localScale, new Vector3(1.3f, 0.5f, 1.3f));
+            shape.localPosition -= new Vector3(0f, shape.localScale.y, 0f);
         }
 
         /// <summary>전투 중에 나타나는 유닛(증원)은 연출 순서가 올 때까지 숨겨 둔다.</summary>
@@ -241,6 +266,7 @@ namespace TBR.View.Units
             Color color;
             if (Model.Data.IsBuilding) color = buildingColor;
             else if (Model.Data.IsVip) color = vipColor;
+            else if (Model.Data.IsBarrel) color = barrelColor;
             else color = Model.Team == Team.Player ? playerColor : enemyColor;
             if (exhausted)
                 color = Color.Lerp(color, Color.black, exhaustedDarken);

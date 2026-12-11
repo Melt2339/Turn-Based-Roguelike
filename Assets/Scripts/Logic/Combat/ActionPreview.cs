@@ -10,6 +10,7 @@ namespace TBR.Logic.Combat
     {
         public int UnitId { get; }
         public Team Team { get; }
+        public UnitRole Role { get; }
         public int HpBefore { get; }
         public GridPos From { get; }
 
@@ -24,6 +25,7 @@ namespace TBR.Logic.Combat
         {
             UnitId = original.Id;
             Team = original.Team;
+            Role = original.Role;
             HpBefore = original.Hp;
             HpAfter = original.Hp;
             From = original.Pos;
@@ -54,7 +56,7 @@ namespace TBR.Logic.Combat
         public bool AffectsFriendly()
         {
             foreach (UnitOutcome outcome in outcomes.Values)
-                if (outcome.Team != Team.Enemy && (outcome.Damaged || outcome.Moved || outcome.Died))
+                if (outcome.Team != Team.Enemy && outcome.Role != UnitRole.Barrel && (outcome.Damaged || outcome.Moved || outcome.Died))
                     return true;
             return false;
         }

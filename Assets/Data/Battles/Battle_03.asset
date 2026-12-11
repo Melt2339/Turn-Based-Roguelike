@@ -49,3 +49,6 @@ MonoBehaviour:
   - turn: 3
     definition: {fileID: 11400000, guid: 5e267c28443b4e1598fb774874df217c, type: 2}
     position: {x: 7, y: 7}
+  barrels:
+  - {x: 4, y: 5}
+  rockfalls: []

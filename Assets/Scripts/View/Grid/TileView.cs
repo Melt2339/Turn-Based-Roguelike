@@ -21,6 +21,7 @@ namespace TBR.View.Grid
         [SerializeField] private Color previewMarkTint = new Color(0.2f, 1f, 0.9f);
         [SerializeField] private Color goalTint = new Color(0.3f, 0.9f, 0.4f);
         [SerializeField] private Color spawnTint = new Color(0.55f, 0.1f, 0.5f);
+        [SerializeField] private Color rockfallTint = new Color(0.45f, 0.28f, 0.12f);
 
         private MaterialPropertyBlock block;
         private Color baseColor;
@@ -31,6 +32,7 @@ namespace TBR.View.Grid
         private bool previewMark;
         private bool goal;
         private bool spawnWarning;
+        private bool rockfallWarning;
 
         public GridPos Pos { get; private set; }
 
@@ -106,7 +108,15 @@ namespace TBR.View.Grid
             ApplyColor();
         }
 
-        // 우선순위: 선택 > 호버 > 미리보기 > 강조 > 위험 > 증원 > 목표 > 기본
+        /// <summary>이번 적 턴에 낙석이 떨어질 칸.</summary>
+        public void SetRockfallWarning(bool value)
+        {
+            if (rockfallWarning == value) return;
+            rockfallWarning = value;
+            ApplyColor();
+        }
+
+        // 우선순위: 선택 > 호버 > 미리보기 > 강조 > 위험 > 낙석 > 증원 > 목표 > 기본
         private void ApplyColor()
         {
             if (targetRenderer == null) return;
@@ -116,6 +126,8 @@ namespace TBR.View.Grid
                 color = Color.Lerp(color, goalTint, 0.55f);
             if (spawnWarning)
                 color = Color.Lerp(color, spawnTint, 0.6f);
+            if (rockfallWarning)
+                color = Color.Lerp(color, rockfallTint, 0.7f);
             if (danger)
                 color = Color.Lerp(color, dangerTint, 0.6f);
             switch (highlight)

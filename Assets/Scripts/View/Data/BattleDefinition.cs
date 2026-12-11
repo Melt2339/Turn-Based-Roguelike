@@ -27,6 +27,18 @@ namespace TBR.View.Data
         }
 
         [Serializable]
+        public struct RockfallEntry
+        {
+            [Tooltip("이 번호의 적 턴에 떨어짐 (그 턴의 내 차례 동안 칸이 표시됨)")]
+            [Min(1)] public int turn;
+            [Tooltip("from~to 한 줄 (가로 또는 세로)")]
+            public Vector2Int from;
+            public Vector2Int to;
+            [Tooltip("0이면 기본값(RunRules.RockfallDamage)")]
+            [Min(0)] public int damage;
+        }
+
+        [Serializable]
         public struct ReinforcementEntry
         {
             [Tooltip("이 번호의 적 턴이 끝날 때 등장 (그 턴의 내 차례 동안 등장 칸이 표시됨)")]
@@ -69,6 +81,11 @@ namespace TBR.View.Data
         [Header("지켜야 할 건물 (맞으면 방어선 -1)")]
         [SerializeField] private BuildingEntry[] buildings = Array.Empty<BuildingEntry>();
 
+        [Header("위험 지형")]
+        [Tooltip("폭발 통: 맞으면 터져서 주변 4칸 피해")]
+        [SerializeField] private Vector2Int[] barrels = Array.Empty<Vector2Int>();
+        [SerializeField] private RockfallEntry[] rockfalls = Array.Empty<RockfallEntry>();
+
         [Header("증원")]
         [SerializeField] private ReinforcementEntry[] reinforcements = Array.Empty<ReinforcementEntry>();
 
@@ -105,7 +122,10 @@ namespace TBR.View.Data
                 battleObjective,
                 buildings.Select(b => new UnitPlacement(RunRules.CreateBuilding(Math.Max(1, b.floors)), ToPos(b.position))).ToArray(),
                 vipPlacement,
-                reinforcements.Select(r => new Reinforcement(r.turn, r.definition.ToData(), ToPos(r.position))).ToArray());
+                reinforcements.Select(r => new Reinforcement(r.turn, r.definition.ToData(), ToPos(r.position))).ToArray(),
+                barrels.Select(ToPos).ToArray(),
+                rockfalls.Select(r => Rockfall.Line(r.turn, ToPos(r.from), ToPos(r.to),
+                    r.damage > 0 ? r.damage : RunRules.RockfallDamage)).ToArray());
         }
 
         private static GridPos ToPos(Vector2Int v) => new GridPos(v.x, v.y);

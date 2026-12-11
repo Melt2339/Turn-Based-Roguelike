@@ -25,7 +25,7 @@ namespace TBR.Logic.Units
         public UnitRole Role => Data.Role;
 
         /// <summary>플레이어가 지켜야 하는 쪽 (아군, 중요 인물, 건물).</summary>
-        public bool IsFriendlyToPlayer => Team != Team.Enemy;
+        public bool IsFriendlyToPlayer => Team != Team.Enemy && Role != UnitRole.Barrel;
 
         /// <summary>전투 승패를 좌우하는 일반 아군 (파티 구성원).</summary>
         public bool IsPartyMember => Team == Team.Player && Role == UnitRole.Normal;

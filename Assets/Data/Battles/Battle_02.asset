@@ -54,3 +54,9 @@ MonoBehaviour:
   - turn: 3
     definition: {fileID: 11400000, guid: 1a76dbf2675446f1aa62f3aebf6cde1e, type: 2}
     position: {x: 7, y: 5}
+  barrels: []
+  rockfalls:
+  - turn: 2
+    from: {x: 0, y: 5}
+    to: {x: 7, y: 5}
+    damage: 0

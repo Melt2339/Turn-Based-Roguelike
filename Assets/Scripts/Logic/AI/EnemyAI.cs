@@ -214,6 +214,8 @@ namespace TBR.Logic.AI
                 return 0;
             if (victim.Team == Team.Enemy)
                 return ScoreHitAlly;
+            if (victim.Data.IsBarrel)
+                return 0; // 지형. 노리지 않는다 (폭발 결과까지 계산하는 건 8단계에서 필요하면)
             if (victim.Data.IsBuilding)
                 return ScoreHitBuilding;
 

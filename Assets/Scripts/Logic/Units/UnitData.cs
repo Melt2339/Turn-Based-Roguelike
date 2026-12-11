@@ -17,6 +17,7 @@ namespace TBR.Logic.Units
 
         public bool IsBuilding => Role == UnitRole.Building;
         public bool IsVip => Role == UnitRole.Vip;
+        public bool IsBarrel => Role == UnitRole.Barrel;
 
         public UnitData(string name, int maxHp, int moveRange, SkillData skill = null, UnitRole role = UnitRole.Normal)
         {

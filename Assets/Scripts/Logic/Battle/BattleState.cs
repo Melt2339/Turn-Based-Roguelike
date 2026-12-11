@@ -22,6 +22,7 @@ namespace TBR.Logic.Battle
         private readonly Dictionary<GridPos, Unit> occupancy = new Dictionary<GridPos, Unit>();
         private readonly Dictionary<int, EnemyIntent> intents = new Dictionary<int, EnemyIntent>();
         private readonly List<Reinforcement> reinforcements = new List<Reinforcement>();
+        private readonly List<Rockfall> rockfalls = new List<Rockfall>();
         private int nextUnitId = 1;
 
         public BattleGrid Grid { get; }
@@ -44,6 +45,9 @@ namespace TBR.Logic.Battle
 
         /// <summary>아직 등장하지 않은 증원.</summary>
         public IReadOnlyList<Reinforcement> PendingReinforcements => reinforcements;
+
+        /// <summary>아직 떨어지지 않은 낙석.</summary>
+        public IReadOnlyList<Rockfall> PendingRockfalls => rockfalls;
 
         /// <summary>현재 예고된 적 공격. 실행 순서(유닛 Id 순)로 정렬되어 있다.</summary>
         public IReadOnlyList<EnemyIntent> Intents => intents.Values.OrderBy(i => i.Unit.Id).ToList();
@@ -120,6 +124,19 @@ namespace TBR.Logic.Battle
                 throw new InvalidOperationException($"증원 {reinforcement.Data.Name}: {reinforcement.Pos}는 설 수 없는 칸입니다.");
             reinforcements.Add(reinforcement);
         }
+
+        public void AddRockfall(Rockfall rockfall)
+        {
+            if (rockfall == null) throw new ArgumentNullException(nameof(rockfall));
+            foreach (GridPos pos in rockfall.Tiles)
+                if (!Grid.InBounds(pos))
+                    throw new InvalidOperationException($"낙석 칸 {pos}가 맵 밖입니다.");
+            rockfalls.Add(rockfall);
+        }
+
+        /// <summary>이번 적 턴에 떨어질 낙석 (플레이어 차례에 미리 표시).</summary>
+        public IEnumerable<Rockfall> GetIncomingRockfalls() =>
+            rockfalls.Where(r => r.Turn == Turn);
 
         /// <summary>이번 적 턴이 끝날 때 등장할 증원 (플레이어 차례에 미리 표시).</summary>
         public IEnumerable<Reinforcement> GetIncomingReinforcements() =>
@@ -231,6 +248,7 @@ namespace TBR.Logic.Battle
                 Defense = Defense
             };
             copy.reinforcements.AddRange(reinforcements);
+            copy.rockfalls.AddRange(rockfalls);
 
             foreach (Unit unit in units)
             {
@@ -364,6 +382,33 @@ namespace TBR.Logic.Battle
             UpdateOutcome();
         }
 
+        /// <summary>
+        /// 이번 턴 낙석을 떨어뜨린다 (적 예고 공격 직후, 적이 움직이기 전). 칸에 있는 유닛은 편을 가리지 않고 피해.
+        /// </summary>
+        public void ResolveRockfalls()
+        {
+            if (Outcome != BattleOutcome.Ongoing)
+                return;
+
+            List<Rockfall> falling = rockfalls.Where(r => r.Turn == Turn).ToList();
+            if (falling.Count == 0)
+                return;
+
+            var log = new List<CombatEvent>();
+            foreach (Rockfall rockfall in falling)
+            {
+                rockfalls.Remove(rockfall);
+                // 칸의 유닛을 먼저 모은 뒤 피해 (폭발 통 연쇄로 칸이 바뀌어도 대상이 흔들리지 않게)
+                List<Unit> victims = rockfall.Tiles.Select(GetUnitAt).Where(u => u != null).ToList();
+                foreach (Unit victim in victims)
+                    ApplyDamage(victim, rockfall.Damage, log);
+            }
+
+            if (log.Count > 0)
+                EnvironmentResolved?.Invoke(log);
+            UpdateOutcome();
+        }
+
         /// <summary>적 턴이 끝났을 때. 버티기 목표의 승리를 판정한다.</summary>
         internal void EndRound()
         {
@@ -399,8 +444,25 @@ namespace TBR.Logic.Battle
                 occupancy.Remove(unit.Pos);
                 log.Add(CombatEvent.Died(unit));
                 ClearIntent(unit);
+
+                if (unit.Data.IsBarrel)
+                    Explode(unit.Pos, log);
             }
         }
+
+        /// <summary>폭발 통이 터짐: 주변 4칸에 폭발 피해. 옆의 폭발 통도 터지므로 연쇄 폭발이 일어난다.</summary>
+        private void Explode(GridPos center, List<CombatEvent> log)
+        {
+            List<Unit> victims = GridPos.Directions4
+                .Select(dir => GetUnitAt(center + dir))
+                .Where(u => u != null)
+                .ToList();
+            foreach (Unit victim in victims)
+                ApplyDamage(victim, RunExplosionDamage, log);
+        }
+
+        /// <summary>폭발 피해. Run 네임스페이스 규칙값을 Battle에서 쓰기 위한 별칭.</summary>
+        private const int RunExplosionDamage = TBR.Logic.Run.RunRules.ExplosionDamage;
 
         internal void Relocate(Unit unit, GridPos to)
         {

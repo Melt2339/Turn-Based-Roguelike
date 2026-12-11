@@ -117,6 +117,10 @@ namespace TBR.Logic.Run
 
             foreach (UnitPlacement building in setup.Buildings)
                 state.SpawnUnit(building.Data, Team.Neutral, building.Pos);
+            foreach (GridPos barrel in setup.Barrels)
+                state.SpawnUnit(RunRules.Barrel, Team.Neutral, barrel);
+            foreach (Rockfall rockfall in setup.Rockfalls)
+                state.AddRockfall(rockfall);
 
             // 중요 인물은 파티가 아니므로 카드 효과(아군 강화)를 받지 않고, 체력도 다음 전투로 이어지지 않는다
             if (setup.Vip != null)
